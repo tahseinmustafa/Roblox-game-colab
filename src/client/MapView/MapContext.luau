@@ -38,7 +38,7 @@ local function borderStyle(self: MapContext, adjacency: Schema.Adjacency): MapSt
 	local a, b = self.map.provinces[adjacency.a], self.map.provinces[adjacency.b]
 	local kind =
 		MapStyle.borderKind(a.kind, b.kind, self.state.owners[adjacency.a], self.state.owners[adjacency.b])
-	return MapStyle.BORDERS[kind]
+	return MapStyle.BORDERS[kind :: MapStyle.BorderKind]
 end
 
 -- Map pixel (x right, y down) to world: x -> +X, y -> +Z, so north (image top) is -Z.
