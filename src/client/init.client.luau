@@ -215,6 +215,7 @@ local function updateBattleViews()
 	local close = ground.mode == "ground" or camera.zoomLevel == "tactical"
 	models:setZoomVisible(ground.mode == "map" and camera.zoomLevel == "tactical")
 	battleMarkers:setVisible(not close)
+	counters:setClustering(not close)
 end
 camera.zoomLevelChanged:connect(updateBattleViews)
 ground.modeChanged:connect(updateBattleViews)

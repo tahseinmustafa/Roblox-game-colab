@@ -239,7 +239,8 @@ function ArmyControl.new(
 		end
 		if p.dragging then
 			-- Drag a selected counter to move the whole selection; otherwise just this counter.
-			local ids = if self.selected[group.ids[1]] then selectedIds() else group.ids
+			local own = group.cluster or group.ids
+			local ids = if self.selected[own[1]] then selectedIds() else own
 			if sendMove(ids, provinceAt(pointer(input))) then
 				setSelected(ids, false)
 			end
@@ -248,19 +249,20 @@ function ArmyControl.new(
 		local additive = adding
 			or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 			or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+		local own = group.cluster or group.ids -- a zoomed-out cluster counter selects all it stands for
 		local allSelected = true
-		for _, id in group.ids do
+		for _, id in own do
 			allSelected = allSelected and self.selected[id] == true
 		end
 		if allSelected and not additive then
 			setSelected({}, false)
 		elseif allSelected then
-			for _, id in group.ids do
+			for _, id in own do
 				self.selected[id] = nil
 			end
 			setSelected({}, true)
 		else
-			setSelected(group.ids, additive)
+			setSelected(own, additive)
 		end
 	end)
 

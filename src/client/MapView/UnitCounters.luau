@@ -2,7 +2,8 @@
 -- Division counters on the map (issue #29): NATO-style unit symbol, nation color, division count,
 -- strength and organization bars. Divisions of one nation in one province moving the same way
 -- share a counter. Counters are screen-space GUI placed over the map every frame, so they stay
--- readable at every zoom and work the same with both map renderers.
+-- readable at every zoom and work the same with every map renderer. Zoomed out, nearby counters of
+-- one nation merge into one cluster counter (setClustering) so a world map stays readable.
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +32,8 @@ export type Group = {
 	template: string, -- division template id (all divisions in a group share it)
 	battle: number, -- province of its battle this hour, 0 = none
 	attacking: boolean,
+	cluster: { number }?, -- set on a cluster's shown counter: every division it stands for
+	hidden: boolean, -- merged into another group's cluster counter this frame
 }
 
 export type UnitCounters = {
@@ -41,6 +44,7 @@ export type UnitCounters = {
 	setDragLine: (self: UnitCounters, from: Vector2?, to: Vector2?) -> (),
 	setStyle: (self: UnitCounters, styleId: string) -> (), -- cosmetic only; see CounterStyles
 	setLift: (self: UnitCounters, studs: number) -> (), -- raise counters above the ground (ground view)
+	setClustering: (self: UnitCounters, on: boolean) -> (), -- merge nearby same-nation counters
 	styleId: string,
 	destroy: (self: UnitCounters) -> (),
 }
@@ -50,6 +54,7 @@ local UnitCounters = {}
 local WIDTH, HEIGHT = 50, 40
 local STACK_GAP = 6
 local SMOOTHING = 12 -- per second; higher follows the server faster
+local CLUSTER_PIXELS = 64 -- counters of one nation closer than this on screen merge when zoomed out
 
 local PAPER = Color3.fromRGB(235, 228, 210)
 local INK = Color3.fromRGB(28, 24, 20)
@@ -130,7 +135,7 @@ local function newCounter(
 	count.Name = "Count"
 	count.BackgroundTransparency = 1
 	count.Position = UDim2.fromOffset(30, 4)
-	count.Size = UDim2.fromOffset(18, 18)
+	count.Size = UDim2.fromOffset(20, 18)
 	count.Font = Enum.Font.GothamBold
 	count.TextSize = 14
 	count.TextColor3 = PAPER
@@ -196,6 +201,7 @@ function UnitCounters.new(
 	dragLine.Visible = false
 	local battlePulse = 0
 	local lift = 0
+	local clustering = false
 
 	local function targetPosition(u: UnitCodec.Unit): Vector3
 		local here = centers[u.location]
@@ -230,6 +236,8 @@ function UnitCounters.new(
 					template = templateIds[u.template] or "infantry",
 					battle = 0,
 					attacking = false,
+					cluster = nil,
+					hidden = false,
 				}
 				groups[key] = g
 			end
@@ -310,12 +318,21 @@ function UnitCounters.new(
 			table.insert(stacks[stackKey], g)
 		end
 
+		type Shown = {
+			strength: number,
+			organization: number,
+			divisions: number,
+			inBattle: boolean,
+			retreating: boolean,
+			selected: boolean,
+		}
+		local stats: { [Group]: Shown } = {}
+		local onScreenGroups: { Group } = {}
 		for _, stack in stacks do
 			table.sort(stack, function(a, b)
 				return a.key < b.key
 			end)
 			for i, g in stack do
-				local c = counterFor(g)
 				local position = Vector3.zero
 				local strength, organization = 0, 0
 				local inBattle, retreating, isSelected = false, true, false
@@ -339,25 +356,124 @@ function UnitCounters.new(
 				g.strength = strength / n
 				g.inBattle = inBattle
 				g.battle, g.attacking = battle, attacking
+				g.cluster, g.hidden = nil, false
 				local viewport, onScreen = camera:WorldToScreenPoint(position + Vector3.new(0, lift, 0))
 				local offset = (i - (#stack + 1) / 2) * (WIDTH + STACK_GAP)
 				g.screen = Vector2.new(viewport.X + offset, viewport.Y)
 				g.visible = onScreen
-				c.button.Visible = onScreen
+				stats[g] = {
+					strength = strength,
+					organization = organization,
+					divisions = n,
+					inBattle = inBattle,
+					retreating = retreating,
+					selected = isSelected,
+				}
 				if onScreen then
-					c.button.Position = UDim2.fromOffset(g.screen.X, g.screen.Y)
-					c.count.Text = if n > 1 then tostring(n) else ""
-					c.strengthBar.Size = UDim2.fromScale(math.clamp(strength / n, 0, 1), 1)
-					c.organizationBar.Size = UDim2.fromScale(math.clamp(organization / n, 0, 1), 1)
-					c.button.BackgroundTransparency = if retreating then 0.45 else 0
-					if isSelected then
-						c.stroke.Color, c.stroke.Thickness = SELECTED, 3
-					elseif inBattle then
-						c.stroke.Color = BATTLE
-						c.stroke.Thickness = 2 + math.sin(battlePulse)
-					else
-						c.stroke.Color, c.stroke.Thickness = INK, 1.5
+					table.insert(onScreenGroups, g)
+				end
+			end
+		end
+
+		if clustering then
+			-- Greedy screen-space clustering per nation on a grid of CLUSTER_PIXELS cells: each
+			-- group joins the first cluster of its nation within range, or starts one.
+			table.sort(onScreenGroups, function(a, b)
+				return a.key < b.key
+			end)
+			type Cluster = { nation: number, seed: Vector2, members: { Group } }
+			local cells: { [string]: { Cluster } } = {}
+			local clusters: { Cluster } = {}
+			for _, g in onScreenGroups do
+				local cx, cy = g.screen.X // CLUSTER_PIXELS, g.screen.Y // CLUSTER_PIXELS
+				local found: Cluster? = nil
+				for dx = -1, 1 do
+					for dy = -1, 1 do
+						local list = cells[`{cx + dx}:{cy + dy}`]
+						if list and not found then
+							for _, c in list do
+								if
+									c.nation == g.nation
+									and (c.seed - g.screen).Magnitude < CLUSTER_PIXELS
+								then
+									found = c
+									break
+								end
+							end
+						end
 					end
+				end
+				if found then
+					table.insert(found.members, g)
+				else
+					local c: Cluster = { nation = g.nation, seed = g.screen, members = { g } }
+					table.insert(clusters, c)
+					local cellKey = `{cx}:{cy}`
+					cells[cellKey] = cells[cellKey] or {}
+					table.insert(cells[cellKey], c)
+				end
+			end
+			for _, c in clusters do
+				if #c.members > 1 then
+					-- The biggest group shows the cluster (its symbol), at the members' average spot.
+					local rep = c.members[1]
+					local sum = Vector2.zero
+					local total: Shown = {
+						strength = 0,
+						organization = 0,
+						divisions = 0,
+						inBattle = false,
+						retreating = true,
+						selected = false,
+					}
+					local ids: { number } = {}
+					for _, m in c.members do
+						local st = stats[m]
+						if #m.ids > #rep.ids then
+							rep = m
+						end
+						sum += m.screen
+						total.strength += st.strength
+						total.organization += st.organization
+						total.divisions += st.divisions
+						total.inBattle = total.inBattle or st.inBattle
+						total.retreating = total.retreating and st.retreating
+						total.selected = total.selected or st.selected
+						for _, id in m.ids do
+							table.insert(ids, id)
+						end
+					end
+					table.sort(ids)
+					for _, m in c.members do
+						m.hidden = m ~= rep
+					end
+					rep.screen = sum / #c.members
+					rep.cluster = ids
+					stats[rep] = total
+				end
+			end
+		end
+
+		for _, g in self.groups do
+			local c = counterFor(g)
+			local show = g.visible and not g.hidden
+			c.button.Visible = show
+			if show then
+				local st = stats[g]
+				local n = st.divisions
+				c.button.Position = UDim2.fromOffset(g.screen.X, g.screen.Y)
+				c.count.Text = if n > 1 then tostring(n) else ""
+				c.count.TextSize = if n >= 100 then 11 elseif n >= 10 then 13 else 14
+				c.strengthBar.Size = UDim2.fromScale(math.clamp(st.strength / n, 0, 1), 1)
+				c.organizationBar.Size = UDim2.fromScale(math.clamp(st.organization / n, 0, 1), 1)
+				c.button.BackgroundTransparency = if st.retreating then 0.45 else 0
+				if st.selected then
+					c.stroke.Color, c.stroke.Thickness = SELECTED, 3
+				elseif st.inBattle then
+					c.stroke.Color = BATTLE
+					c.stroke.Thickness = 2 + math.sin(battlePulse)
+				else
+					c.stroke.Color, c.stroke.Thickness = INK, 1.5
 				end
 			end
 		end
@@ -365,7 +481,7 @@ function UnitCounters.new(
 		-- Order lines from selected divisions to their targets.
 		local used = 0
 		for _, g in self.groups do
-			if g.visible then
+			if g.visible and not g.hidden then
 				local u = unitClient.units[g.ids[1]]
 				if selected[u.id] and u.target ~= 0 and centers[u.target] then
 					local target, onScreen = camera:WorldToScreenPoint(centers[u.target])
@@ -393,6 +509,9 @@ function UnitCounters.new(
 	end
 	function counters_.setLift(_: UnitCounters, studs: number)
 		lift = studs
+	end
+	function counters_.setClustering(_: UnitCounters, on: boolean)
+		clustering = on
 	end
 	function counters_.setDragLine(_: UnitCounters, from: Vector2?, to: Vector2?)
 		if from and to then
