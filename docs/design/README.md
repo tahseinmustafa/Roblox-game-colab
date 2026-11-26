@@ -28,6 +28,9 @@ Working name: **Roblox Game** (final name is an open question, see [01](01-overv
 | 12 | [Monetization](12-monetization.md) | Non-pay-to-win plan: Robux products, pricing, revenue streams |
 | 13 | [Technical architecture](13-tech-architecture.md) | Server sim, networking, rendering, tooling |
 | 14 | [Roadmap](14-roadmap.md) | Phases, gates, dev split |
+| 15 | [National focus](15-national-focus.md) | Focus rules, parties, shared tree, crisis focuses |
+| 16 | [Flavor trees for majors](16-focus-trees-majors.md) | Germany, UK, France, Italy; outlines for USSR, US, Japan |
+| 17 | [Research tree](17-research-tree.md) | Shared tech tree, 5 branches, year gates |
 | - | [Growth, competitors and monetization research](growth.md) | Competitors, discovery, launch plan, verified subscription terms (PR #18) |
 
 All numbers in these docs are starting guesses for playtesting, not tuned values.
@@ -38,6 +41,9 @@ Marked in the section docs with **Open question**. Summary:
 - **Second era:** WW1 or Modern?
 - **Generals' names:** real historical or fictional? See [06](06-generals.md).
 - **Server size:** 8, 12 or 16 players? See [09](09-multiplayer.md).
+- **Focus tree size:** 12 shared + 16 per major is a guess; tune after a timed playtest. See [15](15-national-focus.md).
+- **Game clock:** 1 second per in-game hour does not fit a 60 to 90 minute 1939 to 1945 match. See [15](15-national-focus.md#timing).
+- **Fascist party label:** check Roblox rules before naming it. See [15](15-national-focus.md#parties).
 
 ## Decisions log
 | Date | Decision | Who |

@@ -25,7 +25,7 @@ Moment-to-moment loop:
 4. Watch it play out; react to breakthroughs and encirclements.
 
 ## Match phases
-- **Setup (2 min):** pick nation, pick one of three national focus paths (e.g. Industrial, Military, Political).
+- **Setup (2 min):** pick nation and party (default: the historical one). The party sets the national focus tree ([15](15-national-focus.md)).
 - **Buildup (until war):** factories, research, early army. Short for majors, so nobody idles.
 - **War:** fronts form, alliances fight.
 - **End:** victory points (key cities) at the end date, or capitulation of all enemy majors.
