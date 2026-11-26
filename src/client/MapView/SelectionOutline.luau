@@ -28,7 +28,11 @@ function SelectionOutline.new(ctx: MapContext.MapContext): SelectionOutline
 	end
 	function self.select(_: any, id: number)
 		folder:ClearAllChildren()
-		for _, adjacency in ctx.index.adjacenciesOf[id] or {} do
+		local adjacencies = ctx.index.adjacenciesOf[id]
+		if not adjacencies then
+			return
+		end
+		for _, adjacency in adjacencies do
 			for _, line in adjacency.border do
 				Lines.draw(
 					line,

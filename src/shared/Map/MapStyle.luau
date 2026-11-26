@@ -7,7 +7,7 @@ local Schema = require(script.Parent.Parent.Schema)
 
 export type Rgb = Schema.Rgb
 export type BorderKind = "nation" | "coast" | "province" | "sea"
-export type BorderStyle = { color: Rgb, width: number, kind: BorderKind }
+export type BorderStyle = { color: Rgb, width: number }
 
 local MapStyle = {}
 
@@ -27,10 +27,10 @@ MapStyle.DESATURATE = 0.15
 
 -- Line widths are in map pixels; renderers scale them by studs per pixel.
 local BORDERS: { [BorderKind]: BorderStyle } = {
-	nation = { color = { 52, 34, 30 }, width = 2.0, kind = "nation" },
-	coast = { color = { 40, 46, 52 }, width = 1.4, kind = "coast" },
-	province = { color = { 96, 88, 76 }, width = 0.6, kind = "province" },
-	sea = { color = { 112, 132, 144 }, width = 0.5, kind = "sea" },
+	nation = { color = { 52, 34, 30 }, width = 2.0 },
+	coast = { color = { 40, 46, 52 }, width = 1.4 },
+	province = { color = { 96, 88, 76 }, width = 0.6 },
+	sea = { color = { 112, 132, 144 }, width = 0.5 },
 }
 MapStyle.BORDERS = BORDERS
 MapStyle.SELECTED = { 255, 236, 150 } :: Rgb

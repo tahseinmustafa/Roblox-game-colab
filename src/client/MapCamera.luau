@@ -58,7 +58,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 
 	local function setHeight(height: number)
 		self.height = math.clamp(height, cfg.MinHeight, cfg.MaxHeight)
-		local level = levelFor(self.height)
+		local level: ZoomLevel = levelFor(self.height) :: ZoomLevel
 		if level ~= self.zoomLevel then
 			self.zoomLevel = level
 			self.zoomLevelChanged:fire(level)
