@@ -1,6 +1,6 @@
 # 17. Research tree (shared by all nations)
 
-Status: draft proposal (2026-11-26). Expands the branch list in [07](07-research.md). All numbers are starting guesses.
+Status: draft proposal (2026-11-26). Expands the branch list in [07](07-research.md). All numbers are starting guesses. Game data: `data/ww2/research/`.
 
 ## Rules
 - **Same tree for every nation.** Nations differ through focuses ([15](15-national-focus.md), [16](16-focus-trees-majors.md)), not through tech.
@@ -13,7 +13,7 @@ Status: draft proposal (2026-11-26). Expands the branch list in [07](07-research
 - **Armor works from the first tech** ([03](03-land-combat.md)). Later armor techs add reliability and specialization, not basic viability.
 
 ## Branches
-33 techs in 5 branches. A player researching nonstop with 3 slots finishes roughly 20 to 25 in a 75-minute match (guess), so a full tree is not possible and branch choice matters.
+32 techs in 5 branches. A player researching nonstop with 3 slots finishes roughly 20 to 25 in a 75-minute match (guess), so a full tree is not possible and branch choice matters.
 
 ### Infantry and support
 | Tech | Year | Needs | Effect |

@@ -2,7 +2,7 @@
 
 Status: draft proposal (2026-11-26). Every number here is a starting guess for playtesting. Tree sizes are tunable once match length is known.
 
-Flavor trees for the majors are in [16](16-focus-trees-majors.md). The research tree is in [17](17-research-tree.md).
+Flavor trees for the majors are in [16](16-focus-trees-majors.md). The research tree is in [17](17-research-tree.md). Game data: `data/ww2/focus/`, checked by `src/shared/Content/FocusTree.luau` and `tests/specs/focus.luau`.
 
 ## Decisions this doc proposes
 | # | Proposal | Why |

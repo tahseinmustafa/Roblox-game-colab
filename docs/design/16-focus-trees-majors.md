@@ -3,7 +3,7 @@
 Status: draft proposal (2026-11-26). Rules, timing, parties and the shared tree are in [15](15-national-focus.md). All numbers are starting guesses.
 
 ## Shape (same for every major)
-Root, then three columns of 5 (Industry, Military, Political), then a capstone. 16 focuses visible to one player.
+Root, then three columns (Industry, Military, Political), then a capstone. A player can complete 16 focuses with the historical party, 15 with another party. Choice pairs count once.
 
 - **Political column** has two versions: the **historical party** version (4 focuses) and an **alternative** version (3 focuses) shown if the player picked another party at Setup. A later update can give each party its own alternative column.
 - Root 1 min, standard 3 min, capstone 5 min ([15](15-national-focus.md#timing)).
@@ -98,6 +98,7 @@ France's identity is one early choice: fortress or modern army.
 | Armored Divisions *(after Mobile Reserve)* | Mobile Reserve Doctrine | A free general with a breakthrough trait; 1 free armored division |
 | Reserve Army Group *(after Mobile Reserve)* | Armored Divisions | 2 motorized divisions placed in Paris |
 | Mediterranean Squadron | Root | +15% supremacy in western Mediterranean sea zones |
+| Army of Africa | Root | 2 colonial divisions from North Africa join the home army |
 | **Political (historical)** | | |
 | Entente Renewed | Root | Auto-offers the UK a place in its faction, or a defensive pact if no faction exists |
 | Eastern Guarantees | Entente Renewed | Free guarantees on Poland and Czechoslovakia. When either is attacked, your divisions on the German border get +10% attack for 10 min |
@@ -109,7 +110,7 @@ France's identity is one early choice: fortress or modern army.
 | Neutral Republic | Latin Bloc | War goal justification against France takes twice as long for everyone |
 | **Capstone:** Unified Allied Staff | 2 of 3 columns | French and faction allied divisions in the same battle get +10% attack |
 
-Military column: a player sees Fortified Frontier and Mobile Reserve Doctrine, then the 2 follow-ups of the side they picked, plus Mediterranean Squadron.
+Military column: a player sees Fortified Frontier and Mobile Reserve Doctrine, then the 2 follow-ups of the side they picked, plus Mediterranean Squadron and Army of Africa.
 
 ## Italy
 | Focus | Needs | Effect |
@@ -133,6 +134,7 @@ Military column: a player sees Fortified Frontier and Mobile Reserve Doctrine, t
 | Balkan Pressure | Albanian Protectorate | War goal justification against Greece and Yugoslavia -50% |
 | Join the Axis *(choice)* | Balkan Pressure | Instant Axis membership if the Axis exists; Germany's lend-lease to Italy costs no efficiency |
 | Non-Belligerence *(choice)* | Balkan Pressure | For 15 min, democracies need a war goal to declare on Italy (overrides the fascist party rule in [15](15-national-focus.md#parties)); +10% IP while at peace |
+| Central Mediterranean Control | either choice | Invasions across the Mediterranean need 50% supremacy instead of 60% |
 | **Political (alternative)** | | |
 | Crown Restores the Cabinet | Root | +2 civilian factories; may join the Allies |
 | Adriatic Settlement | Crown Restores the Cabinet | Non-aggression pact auto-offered to Yugoslavia |
