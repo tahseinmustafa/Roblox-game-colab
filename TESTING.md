@@ -108,7 +108,7 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H1 | Press Play | The world map appears within about 10 seconds. Output shows `[client] map renderer tiles (C)` | Error in Output, or no map after 20 s |
 | H2 | Look at Europe and the rest of the world | Recognisable coastlines; Germany grey, Britain red, France blue, Soviet Union dark red; provinces smaller in Europe | Map mirrored, rotated, or nations on the wrong continents |
 | H3 | Zoom in (map view) and pan around slowly | The area under the camera sharpens within a second, fading in. You should **not** see square tiles: no straight lines, colour jumps or steps where sharp meets soft | Visible squares, straight seams, or holes |
-| H4 | Zoom all the way out | You see about a third of the world; the map is a bit softer but complete | Camera can't zoom out past Europe, or parts of the map are missing |
+| H4 | Leave Studio's graphics quality on **Automatic** (File > Studio Settings > Rendering, or the in-game menu), zoom all the way out | As you zoom out past the operational level, the camera turns to look straight down and the whole visible map is drawn (flat). About a third of the world fits on screen. Repeat at the lowest quality level (1) | Grey haze with counters floating on it, or parts of the map missing at any quality level |
 | H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner. The score list shows only the top 8 plus you; click its title to fold it; the province panel is on top if they meet | Wrong owner, the panel hidden behind the score list, or a 128-row list |
 | H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
 | H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
@@ -119,8 +119,11 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H12 | Zoom all the way out over Europe | Counters of one nation that are close together merge into one counter with the total division count (for example 24). No pile of overlapping counters | Counters overlap in a heap, or a cluster shows the wrong count |
 | H13 | Click one of your cluster counters, then click a province (or drag the cluster onto it) | Every division in the cluster is selected (the hint shows the count) and they all move | Only one group moves |
 | H14 | Zoom in until the camera is low (tactical) | Clusters split back into one counter per group | Clusters stay merged up close |
+| H15 | While zoomed out (flat), pan and zoom a bit | The flat map moves exactly with the counters; nothing slides or jumps, no gaps between map pieces, north stays up | Counters drift off their provinces, seams, or the map shows rotated or mirrored |
+| H16 | Zoom out with a Hold front or Attack plan active | The red front line and amber arrow stay visible on the flat map | Plans disappear when zoomed out |
+| H17 | Zoom in and out across the operational/strategic line a few times | The tilt eases smoothly; the map never blinks out | A flash of grey, or a jump in the camera |
 
-Known limits of this first version: borders are approximate for 1939. The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
+Known limits of this first version: borders are approximate for 1939. On the flat zoomed-out map the selected province's outline does not show (the info panel still does). The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
 
 ### I. National focus and saved settings
 Works on any scenario. Focus times are real minutes (the root focus takes 1 minute, most others 3).

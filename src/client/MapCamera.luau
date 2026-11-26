@@ -21,6 +21,8 @@ export type MapCamera = {
 	zoomLevelChanged: Signal.Signal<ZoomLevel>,
 	tapped: Signal.Signal<Vector2>,
 	enabled: boolean, -- false while the ground view (walking avatar) owns the camera
+	flat: boolean, -- looking straight down (strategic zoom); the map may be drawn flat on screen
+	flatChanged: Signal.Signal<boolean>,
 	setEnabled: (self: MapCamera, enabled: boolean) -> (),
 	lookAt: (self: MapCamera, worldX: number, worldZ: number, height: number?) -> (),
 }
@@ -61,6 +63,8 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		zoomLevelChanged = Signal.new(),
 		tapped = Signal.new(),
 		enabled = true,
+		flat = false,
+		flatChanged = Signal.new(),
 	} :: MapCamera
 
 	local function clampFocus()
@@ -77,8 +81,26 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		end
 	end
 
+	local scale = Config.studsPerPixel()
+	local flatFrom, flatAt = cfg.FlatFrom * scale, cfg.OperationalBelow * scale
+	local function tilt(): number
+		return cfg.Tilt * math.clamp((flatAt - self.height) / (flatAt - flatFrom), 0, 1)
+	end
+
 	local function cameraPosition(): Vector3
-		return Vector3.new(self.focus.X, self.height, self.focus.Y + self.height * cfg.Tilt)
+		return Vector3.new(self.focus.X, self.height, self.focus.Y + self.height * tilt())
+	end
+
+	-- North stays up on screen at every tilt, straight down included (where the default up
+	-- vector would be parallel to the view).
+	local NORTH = Vector3.new(0, 0, -1)
+	local function frame(): CFrame
+		local flat = tilt() == 0
+		if flat ~= self.flat then
+			self.flat = flat
+			self.flatChanged:fire(flat)
+		end
+		return CFrame.lookAt(cameraPosition(), Vector3.new(self.focus.X, 0, self.focus.Y), NORTH)
 	end
 
 	-- World studs per screen pixel at the focus point.
@@ -112,7 +134,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		local before = if screen then groundAt(screen) else nil
 		setHeight(newHeight)
 		if before and screen then
-			camera.CFrame = CFrame.lookAt(cameraPosition(), Vector3.new(self.focus.X, 0, self.focus.Y))
+			camera.CFrame = frame()
 			local after = groundAt(screen)
 			if after then
 				self.focus += before - after
@@ -281,7 +303,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		end
 
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.CFrame = CFrame.lookAt(cameraPosition(), Vector3.new(self.focus.X, 0, self.focus.Y))
+		camera.CFrame = frame()
 	end)
 
 	-- The ground view takes the camera and WASD while walking; the map camera gives both back.

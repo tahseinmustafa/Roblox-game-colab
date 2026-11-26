@@ -11,6 +11,9 @@ export type Renderer = {
 	-- False if the renderer's instances were removed by something else (playtest #32: the map
 	-- surface sometimes vanished in multi-window Studio tests). Returns a reason for the log.
 	alive: (self: Renderer) -> (boolean, string?),
+	-- Optional: draw the map flat on screen while the camera looks straight down (strategic
+	-- zoom), so it shows where far parts are not drawn at low graphics quality (playtest #32, H4).
+	setFlat: ((self: Renderer, on: boolean) -> ())?,
 }
 
 return {}

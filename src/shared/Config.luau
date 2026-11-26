@@ -42,6 +42,10 @@ Config.Camera = {
 	OperationalBelow = 450,
 	TacticalBelow = 150,
 	Tilt = 0.35, -- horizontal offset per unit of height; 0 = straight down
+	-- Strategic zoom looks straight down, so the map can be drawn flat on screen where far parts
+	-- would not draw at low graphics quality (playtest #32, H4). The tilt eases out between
+	-- FlatFrom and the strategic level (OperationalBelow), both scaled by studs per pixel.
+	FlatFrom = 330,
 	PanKeysSpeed = 1.2, -- screen heights per second
 }
 

@@ -64,6 +64,7 @@ local ctx = MapContext.new(index, state)
 
 local renderer: RendererTypes.Renderer
 local buildMs = 0
+local onRendererBuilt: (() -> ())? = nil -- set once the views that follow the renderer exist
 
 -- Big maps (the world map) only fit the tiled renderer: one editable image is at most 1024 x 1024
 -- and one part at most 2048 studs, and per-province parts would be far too many.
@@ -85,6 +86,9 @@ local function buildRenderer(kind: string)
 	print(
 		`[client] map renderer {renderer.name}: {renderer:instanceCount()} instances in {math.floor(buildMs)} ms`
 	)
+	if onRendererBuilt then
+		onRendererBuilt()
+	end
 end
 
 buildRenderer(Config.Map.Renderer)
@@ -173,7 +177,7 @@ local clock = hudLabel("Clock", Vector2.new(0, 0), UDim2.fromOffset(12, 8), 15)
 local counters =
 	UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance, Config.Counters.DefaultStyle)
 local army = ArmyControl.new(ctx, index, units, counters, hint)
-BattlePlans.new(ctx, plans, function()
+local battlePlans = BattlePlans.new(ctx, plans, function()
 	return army.nation
 end)
 local scoreboard = Scoreboard.new(gui, index, function()
@@ -228,9 +232,19 @@ local function updateBattleViews()
 	battleMarkers:setVisible(not close)
 	counters:setClustering(not close)
 	outline:setGround(ground.mode == "ground")
+	-- Strategic zoom looks straight down; the tiles renderer then draws the map flat on screen so
+	-- it shows at every graphics quality (playtest #32, H4). Battle plans follow it.
+	local flat = camera.flat and ground.mode == "map"
+	local setFlat = renderer.setFlat
+	if setFlat then
+		setFlat(renderer, flat)
+	end
+	battlePlans:setFlat(flat and setFlat ~= nil)
 end
 camera.zoomLevelChanged:connect(updateBattleViews)
+camera.flatChanged:connect(updateBattleViews)
 ground.modeChanged:connect(updateBattleViews)
+onRendererBuilt = updateBattleViews
 updateBattleViews()
 panel.closed.Event:Connect(function()
 	selectProvince(0)

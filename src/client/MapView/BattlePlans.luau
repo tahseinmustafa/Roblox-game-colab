@@ -3,17 +3,23 @@
 -- with each enemy an army faces, and an arrow from the front to each offensive target. World-space
 -- lines on top of either renderer, redrawn when plans or province control change.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fronts = require(Shared.Map.Fronts)
 local MapStyle = require(Shared.Map.MapStyle)
+local CounterStyles = require(script.Parent.CounterStyles)
 local Lines = require(script.Parent.Lines)
 local MapContext = require(script.Parent.MapContext)
 local PlanClient = require(script.Parent.Parent.PlanClient)
 
 export type BattlePlans = {
 	redraw: (self: BattlePlans) -> (),
+	-- While the map is drawn flat on screen (strategic zoom on the tiles renderer), world-space
+	-- lines would sit under it, so the plans are drawn as screen lines too.
+	setFlat: (self: BattlePlans, on: boolean) -> (),
 }
 
 local BattlePlans = {}
@@ -35,8 +41,17 @@ function BattlePlans.new(
 	local index = ctx.index
 	local spp = ctx.studsPerPixel
 
+	-- Every polyline drawn, for the flat (screen) copy: points in map pixels.
+	type Polyline = { points: { number }, color: Color3, pixels: number }
+	local polylines: { Polyline } = {}
+	local function draw(points: { number }, height: number, width: number, color: Color3, pixels: number)
+		Lines.draw(points, spp, height, width * spp, color, folder, Enum.Material.Neon)
+		table.insert(polylines, { points = points, color = color, pixels = pixels })
+	end
+
 	local function redraw()
 		folder:ClearAllChildren()
+		table.clear(polylines)
 		local me = nation()
 		if me == 0 then
 			return
@@ -48,15 +63,7 @@ function BattlePlans.new(
 				drawnFronts[plan.enemy] = true
 				for _, adjacency in Fronts.edges(index, controllers, me, plan.enemy) do
 					for _, line in adjacency.border do
-						Lines.draw(
-							line,
-							spp,
-							FRONT_HEIGHT,
-							FRONT_WIDTH * spp,
-							frontColor,
-							folder,
-							Enum.Material.Neon
-						)
+						draw(line, FRONT_HEIGHT, FRONT_WIDTH, frontColor, 3)
 					end
 				end
 			end
@@ -69,29 +76,19 @@ function BattlePlans.new(
 						table.insert(points, c[1])
 						table.insert(points, c[2])
 					end
-					Lines.draw(
-						points,
-						spp,
-						ARROW_HEIGHT,
-						ARROW_WIDTH * spp,
-						arrowColor,
-						folder,
-						Enum.Material.Neon
-					)
+					draw(points, ARROW_HEIGHT, ARROW_WIDTH, arrowColor, 4)
 					-- Arrowhead at the target, pointing along the last leg.
 					local n = #points
 					local tipX, tipY = points[n - 1], points[n]
 					local angle = math.atan2(points[n - 2] - tipY, points[n - 3] - tipX)
 					for _, side in { -1, 1 } do
 						local a = angle + side * HEAD_ANGLE
-						Lines.draw(
+						draw(
 							{ tipX, tipY, tipX + math.cos(a) * HEAD_LENGTH, tipY + math.sin(a) * HEAD_LENGTH },
-							spp,
 							ARROW_HEIGHT,
-							ARROW_WIDTH * spp,
+							ARROW_WIDTH,
 							arrowColor,
-							folder,
-							Enum.Material.Neon
+							4
 						)
 					end
 				end
@@ -106,9 +103,67 @@ function BattlePlans.new(
 		end
 	end)
 
+	local flatGui: ScreenGui? = nil
+	local pool: { Frame } = {}
+	local FLAT_STEP = "BattlePlansFlat"
+	local function placeFlat()
+		local camera = workspace.CurrentCamera
+		local gui = flatGui
+		if not camera or not gui then
+			return
+		end
+		local used = 0
+		for _, polyline in polylines do
+			local points = polyline.points
+			local previous: Vector2? = nil
+			for i = 1, #points - 1, 2 do
+				local v = camera:WorldToViewportPoint(Vector3.new(points[i] * spp, 0, points[i + 1] * spp))
+				local here = Vector2.new(v.X, v.Y)
+				if previous then
+					used += 1
+					local f = pool[used]
+					if not f then
+						f = CounterStyles.line(gui, "PlanLine", polyline.pixels, polyline.color)
+						pool[used] = f
+					end
+					f.Visible = true
+					f.BackgroundColor3 = polyline.color
+					f.Size = UDim2.fromOffset(f.Size.X.Offset, polyline.pixels)
+					CounterStyles.placeLine(f, previous, here)
+				end
+				previous = here
+			end
+		end
+		for i = used + 1, #pool do
+			pool[i].Visible = false
+		end
+	end
+
 	local self = {}
 	function self.redraw(_: BattlePlans)
 		redraw()
+	end
+	function self.setFlat(_: BattlePlans, on: boolean)
+		if on == (flatGui ~= nil) then
+			return
+		end
+		if not on then
+			RunService:UnbindFromRenderStep(FLAT_STEP)
+			if flatGui then
+				flatGui:Destroy()
+			end
+			flatGui = nil
+			table.clear(pool)
+			return
+		end
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "BattlePlansFlat"
+		gui.IgnoreGuiInset = true
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = -3 -- over the flat map (-4), under counters (-2)
+		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+		flatGui = gui
+		RunService:BindToRenderStep(FLAT_STEP, Enum.RenderPriority.Camera.Value + 3, placeFlat)
 	end
 	return self :: any
 end
