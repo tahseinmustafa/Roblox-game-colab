@@ -1,0 +1,40 @@
+# 19. Ground view: walking on the map
+
+Status: prototype in the code (`Walk` button or V), not the default view yet. Decided by the user on 2026-11-26: players can walk on the map as their avatar and see their units from the ground, and zoom out to the strategic view whenever they want.
+
+## Concept: the map is the floor
+The strategic map is a giant war table that players stand on. The political map (colors, borders, front lines, arrows) is painted on the floor, units stand on it as miniatures, and the strategic view is the same world seen from high above. Nothing is rebuilt between views, so switching is instant and both views always agree.
+
+## Scale
+| Thing | Size now | Notes |
+|---|---|---|
+| Map | 1 stud per map pixel (`Config.Map.StudsPerPixel`) | Test map: 1024 x 768 studs. A world map needs larger scale, see below |
+| Avatar | Standard Roblox avatar, about 5 studs tall | Walk speed 24 studs/s (`Config.Ground.WalkSpeed`) |
+| Province | About 80 to 100 studs across on the test map | About 4 seconds to walk across one |
+| Unit miniature | Soldiers 3 studs, tanks 5 studs long | Shoulder height to the avatar: big enough to read, small enough to see a front |
+
+A world map (next step) is much bigger. At 1 stud per pixel a 4096-pixel-wide world takes about 3 minutes to walk across, which is fine because nobody walks across the world: you walk around your own front and zoom out to travel. Very large worlds can show floating-point jitter far from the origin; check this once the world map is in.
+
+## Cameras and switching
+- **Ground view:** normal Roblox third-person camera on the avatar. Zoom between 6 and 90 studs.
+- **Map view:** the strategic camera from Phase 1 (pan, zoom, strategic / operational / tactical levels).
+- **Switching:** scroll (or pinch) out past the ground camera's 90-stud limit and the map camera takes over above your avatar. Scroll in at the map camera's lowest height and you are back on the ground. V or the `Walk` / `Map view` button switches directly.
+- In map view the avatar stays where it is (other players still see it standing there) and its movement keys are off, so WASD pans the map.
+
+## Orders in each view
+Orders are the same in both views, so nobody has to learn two control schemes:
+- Tap a counter to select, tap a province (the floor) to move there, drag a counter onto a province, Hold front and Attack buttons. Picking reads the province under the pointer from the map raster, which works from any camera angle.
+- In ground view the counters float above the miniatures so they stay clickable and readable.
+- Walking somewhere gives no extra power: there is no fog of war yet, and when it comes, the avatar must not reveal anything the map view does not.
+
+## Performance with 20+ players
+- **Avatars:** replicated by Roblox as usual, like any multiplayer place. Avatars do not collide with each other (collision group `Avatars`), so crowds on a front do not block anyone.
+- **Unit miniatures:** built on each client from the replicated unit state, never as server instances, so they add no network traffic. Only units within 260 studs of the camera get models (`Config.Ground.ModelRadius`); everything else is a counter. Models are anchored, non-colliding, non-queryable parts.
+- **Map floor:** one invisible collision slab plus edge walls. The painted map is the same renderer as the map view.
+- **Server:** avatars never affect the simulation. The server only spawns them on request and keeps them on the map.
+
+## Not done yet
+- Real unit models (the prototype uses simple part figures built in code). Paid unit skins would apply to these (see [12](12-monetization.md)), cosmetic only.
+- Height and texture on the ground (hills, forests, rivers as 3D). Today the floor is flat paint.
+- Starting in ground view by default, once tested.
+- World map at walkable scale, with an image renderer split into tiles (editable images have a maximum size; confirm the current limit before building tiles).

@@ -85,6 +85,18 @@ Start with 2 players (section 3).
 | F5 | Leave it running at 3x (about 1 minute) | In headless runs a nation surrenders around day 27 and a banner says who won. Your own orders can change who and when | No banner after a nation shows "surrendered" with all its enemies down |
 | F6 | 2 players: press Speed in either client | Both clients show the same speed and date. (Pause and Speed are Studio-only test tools; live PvP matches never show them) | Clients disagree on speed or date |
 
+### G. Ground view: walking on the map (prototype, docs/design/19-ground-view.md)
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| G1 | Press **Walk (V)** in the toolbar | Your avatar appears at your capital, standing on the map; the camera follows it | Avatar falls through the map, or spawns off the map |
+| G2 | Walk with WASD, look around with right-drag | You walk over the painted map; you cannot walk off the edge | You fall off, or WASD moves the map instead |
+| G3 | Walk near units | Units show as small soldiers, trucks or tanks in their nation's color, with the counter floating above | No models, or models far from their counters |
+| G4 | Click a counter, click the ground in another province | The unit moves there, same as in map view | Click does nothing in ground view |
+| G5 | Scroll out until the camera stops, keep scrolling | Switches to the map view above where you were standing | Gets stuck in ground view |
+| G6 | In map view, scroll all the way in, keep scrolling | Switches back to your avatar | Stays in map view |
+| G7 | 2 players, both press Walk | Each sees the other's avatar; avatars pass through each other | Avatars block each other or are invisible to the other player |
+| G8 | Press V a few times quickly | Toggles cleanly; WASD walks in ground view and pans in map view | Camera stuck, or WASD does both at once |
+
 ### E. Performance (#11, #12, #17)
 Press F3 to open Stats. For **each renderer** (F2), note:
 - FPS and "worst frame" while sitting still zoomed out, and while panning fast.

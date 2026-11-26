@@ -14,6 +14,7 @@ local ProvinceCodec = require(Shared.Net.ProvinceCodec)
 local Remotes = require(Shared.Net.Remotes)
 local ProvinceState = require(script.ProvinceState)
 local Armies = require(script.Sim.Armies)
+local Avatars = require(script.Avatars)
 local Orders = require(script.Sim.Orders)
 local Setup = require(script.Sim.Setup)
 local SimpleAI = require(script.Sim.SimpleAI)
@@ -115,6 +116,20 @@ remotes.SetSpeed.OnServerEvent:Connect(function(player: Player, value: unknown)
 	end
 	infoDirty = true
 end)
+
+-- Ground view: walking avatars on the map floor (docs/design/19-ground-view.md).
+local studsPerPixel = Config.Map.StudsPerPixel
+Avatars.start(remotes.Avatar, {
+	widthStuds = index.map.width * studsPerPixel,
+	depthStuds = index.map.height * studsPerPixel,
+	spawnFor = function(player: Player): Vector3
+		local nation = seats.byPlayer[player]
+		local id = if nation then index.nations[nation].capital else 0
+		local p = index.map.provinces[id]
+		local c = if p then p.center else { index.map.width / 2, index.map.height / 2 }
+		return Vector3.new(c[1] * studsPerPixel, 0, c[2] * studsPerPixel)
+	end,
+})
 
 -- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
 local function seat(player: Player)

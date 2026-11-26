@@ -45,6 +45,17 @@ Config.Match = {
 	Speed = 1, -- game speed multiplier, one of Config.Clock.SpeedOptions; fixed for the whole match
 }
 
+-- Ground view (docs/design/19-ground-view.md): players walk on the map as avatars, see units as
+-- miniatures and zoom out to the strategic map camera.
+Config.Ground = {
+	Enabled = true, -- show the Walk button; the match still starts in the map view
+	MaxZoom = 90, -- studs; scrolling out past this switches to the map camera
+	MinZoom = 6,
+	WalkSpeed = 24, -- studs per second (Roblox default is 16); about 5 s across a test-map province
+	ModelRadius = 260, -- unit miniatures are built within this many studs of the camera focus
+	CounterLift = 9, -- studs above the ground for counters while walking, so they float over models
+}
+
 Config.Counters = {
 	-- Default unit counter style (src/client/MapView/CounterStyles.luau). Players switch with the
 	-- "Symbols" button; "nato" and "simple" are free, paid regional styles come later.

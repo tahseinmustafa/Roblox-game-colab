@@ -20,6 +20,9 @@ export type MapCamera = {
 	zoomLevel: ZoomLevel,
 	zoomLevelChanged: Signal.Signal<ZoomLevel>,
 	tapped: Signal.Signal<Vector2>,
+	enabled: boolean, -- false while the ground view (walking avatar) owns the camera
+	setEnabled: (self: MapCamera, enabled: boolean) -> (),
+	lookAt: (self: MapCamera, worldX: number, worldZ: number, height: number?) -> (),
 }
 
 local MapCamera = {}
@@ -43,13 +46,14 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 
 	local cfg = Config.Camera
 	local initialHeight = math.clamp(math.max(worldWidth, worldDepth) * 0.75, cfg.MinHeight, cfg.MaxHeight)
-	local self: MapCamera = {
+	local self = {
 		focus = Vector2.new(worldWidth / 2, worldDepth / 2),
 		height = initialHeight,
 		zoomLevel = levelFor(initialHeight),
 		zoomLevelChanged = Signal.new(),
 		tapped = Signal.new(),
-	}
+		enabled = true,
+	} :: MapCamera
 
 	local function clampFocus()
 		self.focus =
@@ -115,7 +119,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 	local dragging = false
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if processed then
+		if processed or not self.enabled then
 			return
 		end
 		if
@@ -128,6 +132,9 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 	end)
 
 	UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
+		if not self.enabled then
+			return
+		end
 		if input.UserInputType == Enum.UserInputType.MouseMovement and pressStart and lastMouse then
 			local p = Vector2.new(input.Position.X, input.Position.Y)
 			if not dragging and (p - pressStart).Magnitude > DRAG_THRESHOLD then
@@ -165,7 +172,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 			state: Enum.UserInputState,
 			processed: boolean
 		)
-			if processed then
+			if processed or not self.enabled then
 				return
 			end
 			if state == Enum.UserInputState.Begin then
@@ -189,7 +196,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 			state: Enum.UserInputState,
 			processed: boolean
 		)
-			if processed then
+			if processed or not self.enabled then
 				return
 			end
 			if state == Enum.UserInputState.Begin then
@@ -205,7 +212,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 	)
 
 	UserInputService.TouchTap:Connect(function(positions: { Vector2 }, processed: boolean)
-		if not processed and positions[1] then
+		if not processed and self.enabled and positions[1] then
 			self.tapped:fire(positions[1])
 		end
 	end)
@@ -224,17 +231,23 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		Enum.KeyCode.Q,
 		Enum.KeyCode.E,
 	}
-	ContextActionService:BindAction(
-		"MapCameraKeys",
-		function(_, inputState: Enum.UserInputState, input: InputObject)
-			held[input.KeyCode] = inputState == Enum.UserInputState.Begin
-			return Enum.ContextActionResult.Sink
-		end,
-		false,
-		table.unpack(KEYS)
-	)
+	local function bindKeys()
+		ContextActionService:BindAction(
+			"MapCameraKeys",
+			function(_, inputState: Enum.UserInputState, input: InputObject)
+				held[input.KeyCode] = inputState == Enum.UserInputState.Begin
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			table.unpack(KEYS)
+		)
+	end
+	bindKeys()
 
 	RunService:BindToRenderStep("MapCamera", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+		if not self.enabled then
+			return
+		end
 		local move = Vector2.zero
 		if held[Enum.KeyCode.W] or held[Enum.KeyCode.Up] then
 			move += Vector2.new(0, -1)
@@ -262,6 +275,31 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.CFrame = CFrame.lookAt(cameraPosition(), Vector3.new(self.focus.X, 0, self.focus.Y))
 	end)
+
+	-- The ground view takes the camera and WASD while walking; the map camera gives both back.
+	function self.setEnabled(_: MapCamera, enabled: boolean)
+		if enabled == self.enabled then
+			return
+		end
+		self.enabled = enabled
+		table.clear(held)
+		pressStart, lastMouse, dragging, lastPan = nil, nil, false, nil
+		if enabled then
+			bindKeys()
+			camera.CameraType = Enum.CameraType.Scriptable
+		else
+			ContextActionService:UnbindAction("MapCameraKeys")
+		end
+	end
+
+	-- Jump the view to a world point (used when leaving the ground view).
+	function self.lookAt(_: MapCamera, worldX: number, worldZ: number, height: number?)
+		self.focus = Vector2.new(worldX, worldZ)
+		clampFocus()
+		if height then
+			setHeight(height)
+		end
+	end
 
 	return self
 end

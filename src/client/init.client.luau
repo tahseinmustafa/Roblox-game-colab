@@ -15,6 +15,7 @@ local Scenario = require(Shared.Map.Scenario)
 local ArmyControl = require(script.ArmyControl)
 local CounterStyles = require(script.MapView.CounterStyles)
 local BattlePlans = require(script.MapView.BattlePlans)
+local GroundView = require(script.GroundView)
 local InfoPanel = require(script.InfoPanel)
 local MapCamera = require(script.MapCamera)
 local MapContext = require(script.MapView.MapContext)
@@ -28,6 +29,7 @@ local RendererTypes = require(script.MapView.RendererTypes)
 local SelectionOutline = require(script.MapView.SelectionOutline)
 local UnitClient = require(script.UnitClient)
 local UnitCounters = require(script.MapView.UnitCounters)
+local UnitModels = require(script.MapView.UnitModels)
 
 local eraPack = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)) :: any
 local scenario = eraPack.scenarios[Config.ScenarioId]
@@ -147,7 +149,7 @@ local function selectProvince(id: number)
 	end
 end
 
-camera.tapped:connect(function(screen: Vector2)
+local function onMapTap(screen: Vector2)
 	local ray = workspace.CurrentCamera:ScreenPointToRay(screen.X, screen.Y)
 	local id = ctx:pick(ray)
 	if army:hasSelection() then
@@ -155,7 +157,13 @@ camera.tapped:connect(function(screen: Vector2)
 		return
 	end
 	selectProvince(if id == selected then 0 else id)
-end)
+end
+camera.tapped:connect(onMapTap)
+
+-- Ground view: walk on the map and see units as miniatures (docs/design/19-ground-view.md).
+local models = UnitModels.new(ctx, counters)
+local ground = GroundView.new(camera, counters, models)
+ground.tapped:connect(onMapTap)
 panel.closed.Event:Connect(function()
 	selectProvince(0)
 end)
@@ -243,6 +251,16 @@ if RunService:IsStudio() and Config.Dev.ClockControls then
 	scoreboard.changed:connect(function(info)
 		pauseButton.Text = if info.paused then "Resume" else "Pause"
 		speedButton.Text = `Speed {info.speed}x`
+	end)
+end
+
+if Config.Ground.Enabled then
+	local walkButton: TextButton
+	walkButton = button("Walk (V)", function()
+		ground:toggle()
+	end)
+	ground.modeChanged:connect(function(mode)
+		walkButton.Text = if mode == "ground" then "Map view (V)" else "Walk (V)"
 	end)
 end
 

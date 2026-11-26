@@ -17,7 +17,8 @@ local NAMES = {
 	"OrderArmy", -- client -> server: ({ divisionId }, "front" | "offensive", provinceId)
 	"Plans", -- server -> one player: their nation's armies, { PlanCodec.Plan } (rare, small)
 	"MatchInfo", -- server -> clients: scores, speed, pause and result (a small table, every few game hours)
-	"SetSpeed", -- client -> server: a speed from Config.Clock.SpeedOptions, or 0 to pause; host only
+	"SetSpeed", -- client -> server: a speed from Config.Clock.SpeedOptions, or 0 to pause; Studio only
+	"Avatar", -- client -> server: (wantAvatar: boolean) spawn or remove the walking avatar
 }
 
 export type Remotes = {
@@ -31,6 +32,7 @@ export type Remotes = {
 	Plans: RemoteEvent,
 	MatchInfo: RemoteEvent,
 	SetSpeed: RemoteEvent,
+	Avatar: RemoteEvent,
 }
 
 local Remotes = {}

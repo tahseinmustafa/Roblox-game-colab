@@ -23,6 +23,11 @@ export type Group = {
 	ids: { number }, -- sorted
 	screen: Vector2, -- counter center last frame
 	visible: boolean,
+	symbol: Schema.UnitSymbol,
+	world: Vector3, -- smoothed position on the map last frame (y = 0)
+	facing: Vector3?, -- where it is heading, if moving
+	strength: number, -- 0..1 average, last frame
+	inBattle: boolean,
 }
 
 export type UnitCounters = {
@@ -32,6 +37,7 @@ export type UnitCounters = {
 	setSelection: (self: UnitCounters, selected: { [number]: boolean }) -> (),
 	setDragLine: (self: UnitCounters, from: Vector2?, to: Vector2?) -> (),
 	setStyle: (self: UnitCounters, styleId: string) -> (), -- cosmetic only; see CounterStyles
+	setLift: (self: UnitCounters, studs: number) -> (), -- raise counters above the ground (ground view)
 	styleId: string,
 	destroy: (self: UnitCounters) -> (),
 }
@@ -186,6 +192,7 @@ function UnitCounters.new(
 	local dragLine = line(gui, "DragLine", 3, ORDER_LINE)
 	dragLine.Visible = false
 	local battlePulse = 0
+	local lift = 0
 
 	local function targetPosition(u: UnitCodec.Unit): Vector3
 		local here = centers[u.location]
@@ -212,6 +219,11 @@ function UnitCounters.new(
 					ids = {},
 					screen = Vector2.zero,
 					visible = false,
+					symbol = symbols[u.template] or "infantry",
+					world = Vector3.zero,
+					facing = nil,
+					strength = 1,
+					inBattle = false,
 				}
 				groups[key] = g
 			end
@@ -312,7 +324,11 @@ function UnitCounters.new(
 				end
 				local n = #g.ids
 				position /= n
-				local viewport, onScreen = camera:WorldToScreenPoint(position)
+				g.world = Vector3.new(position.X, 0, position.Z)
+				g.facing = if g.nextProvince ~= 0 then centers[g.nextProvince] else nil
+				g.strength = strength / n
+				g.inBattle = inBattle
+				local viewport, onScreen = camera:WorldToScreenPoint(position + Vector3.new(0, lift, 0))
 				local offset = (i - (#stack + 1) / 2) * (WIDTH + STACK_GAP)
 				g.screen = Vector2.new(viewport.X + offset, viewport.Y)
 				g.visible = onScreen
@@ -363,6 +379,9 @@ function UnitCounters.new(
 	local counters_ = self :: any
 	function counters_.setSelection(_: UnitCounters, set: { [number]: boolean })
 		selected = set
+	end
+	function counters_.setLift(_: UnitCounters, studs: number)
+		lift = studs
 	end
 	function counters_.setDragLine(_: UnitCounters, from: Vector2?, to: Vector2?)
 		if from and to then
