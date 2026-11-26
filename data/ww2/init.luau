@@ -4,9 +4,14 @@
 
 local Schema = require(script.Parent.Parent.Shared.Schema)
 
+local Units = require(script.Units)
+
 local pack: Schema.EraPack = {
 	id = "ww2",
 	name = "World War II",
+	brigades = Units.brigades,
+	templates = Units.templates,
+	landRules = require(script.Rules),
 	scenarios = {
 		test = require(script.test) :: Schema.Scenario,
 		sample = require(script.sample) :: Schema.Scenario,

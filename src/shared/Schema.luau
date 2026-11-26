@@ -75,9 +75,71 @@ export type Scenario = {
 	map: MapDef,
 }
 
+-- Land units (docs/design/03-land-combat.md). Stats are per brigade; divisions sum them.
+export type BrigadeDef = {
+	id: string,
+	name: string,
+	speed: number, -- relative; 1.0 = infantry
+	softAttack: number, -- vs unarmored targets
+	hardAttack: number, -- vs armored targets
+	defense: number, -- absorbs attacks while defending
+	breakthrough: number, -- absorbs attacks while attacking
+	armor: number,
+	piercing: number,
+	hardness: number, -- 0 (soft) to 1 (fully armored)
+	strength: number, -- hit points
+	organization: number, -- morale; a division whose organization breaks retreats
+	width: number, -- combat width used in battle
+	cost: number, -- industry points
+	manpower: number,
+	usesFuel: boolean,
+	terrainBonus: { [Terrain]: number }?, -- e.g. mountain troops: { mountain = 0.25 }
+}
+
+export type DivisionTemplate = {
+	id: string,
+	name: string,
+	brigades: { string }, -- brigade ids, at most 5
+}
+
+export type TerrainRule = {
+	move: number, -- movement time multiplier
+	width: number, -- combat width of a battle in this terrain
+	attack: number, -- attacker modifier, e.g. -0.25
+	armorAttack: number, -- extra attacker modifier for armored divisions (hardness-weighted)
+}
+
+-- Tunable land rules for an era. All numbers are starting guesses for playtesting.
+export type LandRules = {
+	terrain: { [Terrain]: TerrainRule },
+	pixelsPerHour: number, -- map pixels a speed-1.0 division covers per in-game hour on plains
+	infrastructureSpeed: number, -- movement speed bonus per infrastructure level
+	riverMove: number, -- movement time multiplier across a river border
+	riverAttack: number, -- attack modifier across a river border
+	hitChanceBelowDefense: number, -- share of attacks that hit while covered by defense
+	hitChanceAboveDefense: number, -- share of attacks that hit beyond the target's defense
+	strengthDamagePerHit: number,
+	organizationDamagePerHit: number,
+	armorDamageTaken: number, -- damage multiplier when armor beats the attacker's piercing
+	armorDamageDealt: number, -- attack multiplier when armor beats the target's piercing
+	organizationRecovery: number, -- share of max organization regained per hour out of battle
+	reinforcement: number, -- share of max strength regained per hour in supply
+	strainedAttack: number, -- attack modifier while supply is strained
+	cutOrganizationLoss: number, -- share of max organization lost per hour while cut off
+	supplyHubMinVictoryPoints: number, -- owned provinces with at least this many VP are supply hubs
+	supplyRange: number, -- supply cost reachable from a hub while still in supply
+	supplyHopCost: { number }, -- cost of entering a province by its rail level (index rail + 1)
+	overrunMinSpeed: number, -- divisions at least this fast can overrun
+	overrunOrganization: number, -- defenders below this share of max organization can be overrun
+	capitulationThreshold: number, -- share of a nation's victory points held by enemies that forces surrender
+}
+
 export type EraPack = {
 	id: string, -- "ww2"
 	name: string,
+	brigades: { [string]: BrigadeDef },
+	templates: { [string]: DivisionTemplate },
+	landRules: LandRules,
 	scenarios: { [string]: Scenario },
 }
 
