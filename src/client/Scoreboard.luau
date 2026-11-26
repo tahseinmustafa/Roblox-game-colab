@@ -125,9 +125,7 @@ function Scoreboard.new(gui: ScreenGui, index: Scenario.Index, myNation: () -> n
 		local me = myNation()
 		local list = {}
 		for i, nation in order do
-			if i <= TOP_ROWS or #order <= TOP_ROWS + 1 then
-				table.insert(list, { rank = i, nation = nation })
-			elseif nation == me then
+			if i <= TOP_ROWS or #order <= TOP_ROWS + 1 or nation == me then
 				table.insert(list, { rank = i, nation = nation })
 			end
 		end

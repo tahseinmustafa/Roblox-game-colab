@@ -81,8 +81,8 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 		end
 	end
 
-	local scale = Config.studsPerPixel()
-	local flatFrom, flatAt = cfg.FlatFrom * scale, cfg.OperationalBelow * scale
+	local spp = Config.studsPerPixel()
+	local flatFrom, flatAt = cfg.FlatFrom * spp, cfg.OperationalBelow * spp
 	local function tilt(): number
 		return cfg.Tilt * math.clamp((flatAt - self.height) / (flatAt - flatFrom), 0, 1)
 	end
