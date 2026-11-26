@@ -4,6 +4,7 @@
 *.rbxm
 *.rbxmx
 *.lock
+!wally.lock
 # Large assets
 assets/**/*.fbx
 assets/**/*.obj
@@ -17,3 +18,8 @@ assets/**/*.mp3
 sourcemap.json
 .DS_Store
 Thumbs.db
+# Wally packages and tool output
+Packages/
+ServerPackages/
+globalTypes*.d.luau
+__pycache__/

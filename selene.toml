@@ -1,0 +1,2 @@
+std = "roblox"
+exclude = ["data/**/Map.luau", "data/**/Nations.luau"]
