@@ -95,14 +95,15 @@ end
 local infoDirty = true
 local lastInfoHour = -1
 
--- The host (first player still connected) controls speed and pause. In Studio anyone can.
-local joinOrder: { Player } = {}
-local function isHost(player: Player): boolean
-	return RunService:IsStudio() or joinOrder[1] == player
+-- PvP: nobody changes speed or pauses during a live match. Speed is fixed before the match
+-- (Config.Match.Speed, later a lobby setting); a pause vote is planned (docs/design/09).
+-- Pause and speed buttons exist only in Studio, for testing.
+local function canControlClock(_player: Player): boolean
+	return RunService:IsStudio() and Config.Dev.ClockControls
 end
 
 remotes.SetSpeed.OnServerEvent:Connect(function(player: Player, value: unknown)
-	if not isHost(player) or matchOver or typeof(value) ~= "number" then
+	if not canControlClock(player) or matchOver or typeof(value) ~= "number" then
 		return
 	end
 	if value == 0 then
@@ -118,9 +119,6 @@ end)
 
 -- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
 local function seat(player: Player)
-	if not table.find(joinOrder, player) then
-		table.insert(joinOrder, player)
-	end
 	local nation = Setup.seat(world, seats, player)
 	player:SetAttribute("Nation", nation or 0)
 	if nation then
@@ -205,10 +203,6 @@ Players.PlayerRemoving:Connect(function(player)
 		end
 	end
 	Setup.unseat(seats, player)
-	local i = table.find(joinOrder, player)
-	if i then
-		table.remove(joinOrder, i)
-	end
 end)
 
 -- Game clock: Config.Clock.HoursPerSecond in-game hours per real second at speed 1. The clock

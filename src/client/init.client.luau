@@ -229,20 +229,22 @@ button("Stats", function()
 end)
 button("Renderer", switchRenderer)
 
--- Game speed (host only; in Studio anyone). The server ignores everyone else.
-local pauseButton = button("Pause", function()
-	remotes.SetSpeed:FireServer(0)
-end)
-local speedButton = button("Speed 1x", function()
-	local options = Config.Clock.SpeedOptions
-	local current = if scoreboard.info then scoreboard.info.speed else 1
-	local i = table.find(options, current) or 1
-	remotes.SetSpeed:FireServer(options[i % #options + 1])
-end)
-scoreboard.changed:connect(function(info)
-	pauseButton.Text = if info.paused then "Resume" else "Pause"
-	speedButton.Text = `Speed {info.speed}x`
-end)
+-- Studio only: Pause and Speed for testing. Live PvP matches run at a fixed speed.
+if RunService:IsStudio() and Config.Dev.ClockControls then
+	local pauseButton = button("Pause", function()
+		remotes.SetSpeed:FireServer(0)
+	end)
+	local speedButton = button("Speed 1x", function()
+		local options = Config.Clock.SpeedOptions
+		local current = if scoreboard.info then scoreboard.info.speed else 1
+		local i = table.find(options, current) or 1
+		remotes.SetSpeed:FireServer(options[i % #options + 1])
+	end)
+	scoreboard.changed:connect(function(info)
+		pauseButton.Text = if info.paused then "Resume" else "Pause"
+		speedButton.Text = `Speed {info.speed}x`
+	end)
+end
 
 -- Counter style toggle (cosmetic). Paid styles will check pass ownership confirmed by the server;
 -- until those exist, only the free styles are listed. Kept for this session only for now.

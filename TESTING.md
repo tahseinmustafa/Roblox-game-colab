@@ -31,7 +31,7 @@ If Connect fails, check that `rojo serve` is still running and that the address 
 - **Phone screen:** in the **Test** tab click **Device** and pick a phone. Mouse clicks then act as touches.
 - **Output window:** View > Output. Lines starting `[server]` or `[client]` come from our code. Copy any red error lines into your report.
 
-Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** switches the map renderer. **Pause** and **Speed** control the game clock. Escape clears a unit selection.
+Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** switches the map renderer. **Pause** and **Speed** (Studio only, for testing) control the game clock. Escape clears a unit selection.
 
 ## 4. Checks
 
@@ -83,7 +83,7 @@ Start with 2 players (section 3).
 | F3 | Press **Pause**, then **Resume** | The date stops, units stop; Resume starts them again. The panel says "Paused" | Date keeps moving while paused |
 | F4 | Press **Speed** a few times | Cycles 0.5x, 1x, 2x, 3x; the date moves faster or slower to match | Speed text changes but the date does not |
 | F5 | Leave it running at 3x (about 1 minute) | In headless runs a nation surrenders around day 27 and a banner says who won. Your own orders can change who and when | No banner after a nation shows "surrendered" with all its enemies down |
-| F6 | 2 players: press Speed in either client | In Studio both can (on a live server only the first player who joined) and both clients show the same speed | Clients disagree on speed or date |
+| F6 | 2 players: press Speed in either client | Both clients show the same speed and date. (Pause and Speed are Studio-only test tools; live PvP matches never show them) | Clients disagree on speed or date |
 
 ### E. Performance (#11, #12, #17)
 Press F3 to open Stats. For **each renderer** (F2), note:

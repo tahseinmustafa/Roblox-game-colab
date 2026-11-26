@@ -42,7 +42,7 @@ Config.Match = {
 	OrderInterval = 0.15, -- seconds between order intents a player may send
 	-- Wars declared at match start, by nation tag, until diplomacy exists (test map tags).
 	StartWars = { { "RED", "BLU" }, { "GRN", "YEL" } },
-	Speed = 1, -- game speed multiplier, one of Config.Clock.SpeedOptions
+	Speed = 1, -- game speed multiplier, one of Config.Clock.SpeedOptions; fixed for the whole match
 }
 
 Config.Counters = {
@@ -52,6 +52,8 @@ Config.Counters = {
 }
 
 Config.Dev = {
+	-- Studio only: Pause and Speed buttons for testing. Live PvP servers never allow them.
+	ClockControls = true,
 	-- Studio only: the server flips a random border province every few seconds, to test replication.
 	RandomOwnerChanges = false,
 	RandomOwnerInterval = 2,
