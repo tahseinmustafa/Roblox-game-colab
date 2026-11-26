@@ -19,6 +19,9 @@ local NAMES = {
 	"MatchInfo", -- server -> clients: scores, speed, pause and result (a small table, every few game hours)
 	"SetSpeed", -- client -> server: a speed from Config.Clock.SpeedOptions, or 0 to pause; Studio only
 	"Avatar", -- client -> server: (wantAvatar: boolean) spawn or remove the walking avatar
+	"Focus", -- server -> one player: their nation's focus state (Focus.View), on change
+	"FocusOrder", -- client -> server: ("start", focusId) | ("cancel") | ("party", partyId)
+	"Settings", -- server -> one player: saved settings table; client -> server: (key, value)
 }
 
 export type Remotes = {
@@ -33,6 +36,9 @@ export type Remotes = {
 	MatchInfo: RemoteEvent,
 	SetSpeed: RemoteEvent,
 	Avatar: RemoteEvent,
+	Focus: RemoteEvent,
+	FocusOrder: RemoteEvent,
+	Settings: RemoteEvent,
 }
 
 local Remotes = {}

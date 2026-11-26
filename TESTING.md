@@ -116,8 +116,28 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H9 | Zoomed out, watch the German-Polish border | Crossed swords with a pulsing red ring between attacking and defending counters at each battle | No marker, or markers where nothing fights |
 | H10 | Zoom in on a battle until the camera is low (tactical), or Walk there | The swords go away; each division is a small squad matching its type (riflemen, tanks, trucks, guns) facing the enemy, firing: flashes, tracers, shell bursts, smoke | Squads don't face each other, nothing fires, or FPS drops below 30 |
 | H11 | Look at a squad from the side | It stands on the map surface (not floating or sunk) and is about avatar height | Floating, buried, or giant |
+| H12 | Zoom all the way out over Europe | Counters of one nation that are close together merge into one counter with the total division count (for example 24). No pile of overlapping counters | Counters overlap in a heap, or a cluster shows the wrong count |
+| H13 | Click one of your cluster counters, then click a province (or drag the cluster onto it) | Every division in the cluster is selected (the hint shows the count) and they all move | Only one group moves |
+| H14 | Zoom in until the camera is low (tactical) | Clusters split back into one counter per group | Clusters stay merged up close |
 
-Known limits of this first version: borders are approximate for 1939; with about 1,600 divisions the counters crowd each other when zoomed out (grouping comes later). The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
+Known limits of this first version: borders are approximate for 1939. The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
+
+### I. National focus and saved settings
+Works on any scenario. Focus times are real minutes (the root focus takes 1 minute, most others 3).
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| I1 | Press F (or the "Focus (F)" button) | The focus panel opens with your nation's name, your party, and a "National focus" tab. On the world map as Germany, UK, France or Italy there is a second tab with that nation's tree | Nothing opens, or Output shows an error |
+| I2 | Click "Cabinet Formed" (Start column) | The details box shows what it does; effects this build can't do yet are grey and say "not in this build yet". A Start button shows | No details, or Start missing on the first focus |
+| I3 | Click Start | The top line shows the focus name and time left counting down, with a gold bar. The card says "In progress". The toolbar button shows a dot | Nothing starts, or the timer doesn't move |
+| I4 | Before starting any focus, click the Party button | It cycles Democratic, Fascist, Communist, Non-aligned and the Political column changes. After a focus starts, the party button is greyed out | Party still changes after a focus has started |
+| I5 | Wait for the focus to finish | A "Focus complete" note shows at the top for a few seconds; the card turns green; the next focuses become startable | No note, or the card stays "In progress" |
+| I6 | Start a focus, wait about 30 s, Cancel, Start it again | It resumes at about half the progress you had | Starts from zero, or from full progress |
+| I7 | Find a choice pair (a card that says "Locks: ..." in its details), take one side | The other side shows "Locked" | Both can still be started |
+| I8 | Germany on the world map: take a focus that gives free armor or motorized divisions | New divisions appear at Berlin when it finishes. Output shows `completed <name> (N effects applied, M not in this build)` | No new divisions |
+| I9 | Click Symbols to change the counter style, Stop, Play again | The style you picked is back | It resets to NATO |
+| I10 | Two players on two nations | Each sees only their own nation's focuses and progress | One player sees the other's focus |
+
+For I9 in Studio: Home > Game Settings > Security > turn on "Enable Studio Access to API Services" (the game must be published once). Without it, Output warns `[settings] ...` once and the style lasts only that session.
 
 ### E. Performance (#11, #12, #17)
 Press F3 to open Stats. For **each renderer** (F2), note:
@@ -142,7 +162,8 @@ Screenshots: <drag images here>
 A screenshot or short clip of anything odd helps a lot.
 
 ## Not testable in Studio yet
-- **Focus and research trees (PR #19):** data and rules only; nothing in the game shows them yet. Their automated tests run in CI (`lune run tests/run.luau`), so there is nothing to playtest.
+- **Research tree (PR #19):** data and rules only; nothing in the game shows it yet.
+- **Focus effects:** only free divisions are applied in this build. Factories, modifiers, generals, war goals and diplomacy show in the panel as "not in this build yet". Party switching after the first focus (with its cost) and crisis focuses come later.
 - Diplomacy, navy, air, production: not built yet. Wars are fixed at start (Red vs Blue, Green vs Yellow).
 
 ## For developers: automated checks

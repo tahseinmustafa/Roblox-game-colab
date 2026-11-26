@@ -64,6 +64,14 @@ export type FocusPack = {
 	repeatables: { Focus }, -- unlock after the shared capstone
 	crisis: { CrisisFocus },
 	flavor: { [string]: Tree }, -- by nation tag
+	-- Map nation tags that use a flavor tree under another tag (a scenario's own tag naming).
+	tagAliases: { [string]: string }?,
+	-- Starting party by nation tag for nations without a flavor tree; others default to the
+	-- flavor tree's historical party, then "non_aligned".
+	startingParties: { [string]: string }?,
+	-- Free-unit effects the land simulation can field today: era unit name -> division template.
+	-- Effects not covered here are shown as "not in this build yet".
+	unitTemplates: { [string]: string }?,
 }
 
 export type Context = {
@@ -76,6 +84,7 @@ local FocusTree = {}
 
 local NO_STRINGS: { string } = {}
 local NO_GROUPS: { { string } } = {}
+local NO_MAP: { [string]: string } = {}
 
 local COLUMNS = { "root", "industry", "military", "political", "capstone", "repeatable" }
 local MAX_NAME = 32 -- fits a focus card at phone width (guess)
@@ -377,7 +386,50 @@ function FocusTree.validate(pack: FocusPack, vocab: Effects.Vocabulary): { strin
 		validateTree(vocab, tree, {}, seen, errors)
 	end
 
+	for tag, target in pack.tagAliases or NO_MAP do
+		if not Effects.isTag(tag) or not pack.flavor[target] then
+			table.insert(errors, `tagAliases.{tag}: must name a flavor tree, got {tostring(target)}`)
+		end
+	end
+	for unit in pack.unitTemplates or NO_MAP do
+		if not table.find(vocab.units, unit) then
+			table.insert(errors, `unitTemplates.{unit}: not a unit in the vocabulary`)
+		end
+	end
+	for tag, party in pack.startingParties or NO_MAP do
+		if not Effects.isTag(tag) or not partyIds[party] then
+			table.insert(errors, `startingParties.{tag}: unknown party {tostring(party)}`)
+		end
+	end
+
 	return errors
+end
+
+-- The flavor tree a nation tag uses, if any.
+function FocusTree.flavorFor(pack: FocusPack, tag: string): Tree?
+	local aliases = pack.tagAliases or NO_MAP
+	return pack.flavor[aliases[tag] or tag]
+end
+
+-- The division template a "free division at home" effect spawns, or nil if this build cannot
+-- apply the effect yet.
+function FocusTree.liveTemplate(pack: FocusPack, e: Effects.Effect): string?
+	if e.kind ~= "units" or (e.size ~= nil and e.size ~= "division") then
+		return nil
+	end
+	local at = e.at
+	if not (at == nil or at == "capital" or at == "home" or at == "capital_region") then
+		return nil
+	end
+	local templates = pack.unitTemplates or NO_MAP
+	return templates[e.unit or ""]
+end
+
+-- The party a nation starts the match with.
+function FocusTree.startingParty(pack: FocusPack, tag: string): string
+	local flavor = FocusTree.flavorFor(pack, tag)
+	local parties = pack.startingParties or NO_MAP
+	return parties[tag] or (flavor and flavor.historicalParty) or "non_aligned"
 end
 
 return FocusTree

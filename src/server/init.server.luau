@@ -15,6 +15,8 @@ local Remotes = require(Shared.Net.Remotes)
 local ProvinceState = require(script.ProvinceState)
 local Armies = require(script.Sim.Armies)
 local Avatars = require(script.Avatars)
+local Focus = require(script.Sim.Focus)
+local PlayerSettings = require(script.PlayerSettings)
 local Orders = require(script.Sim.Orders)
 local Setup = require(script.Sim.Setup)
 local SimpleAI = require(script.Sim.SimpleAI)
@@ -24,7 +26,8 @@ local World = require(script.Sim.World)
 -- A strategy map has no avatars.
 Players.CharacterAutoLoads = false
 
-local eraPack = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)) :: any
+local eraFolder = ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)
+local eraPack = require(eraFolder) :: any
 local scenario = eraPack.scenarios[Config.ScenarioId]
 assert(scenario, `scenario {Config.ScenarioId} not found in era {Config.EraId}`)
 local index = Scenario.index(scenario)
@@ -42,6 +45,29 @@ local matchOver = false
 local result: World.MatchResult? = nil
 local speed = Config.Match.Speed
 local paused = false
+
+-- National focus (docs/design/15): one slot per nation, real-time durations. An era without a
+-- focus pack simply has no focuses.
+local focusModule = eraFolder:FindFirstChild("focus")
+local focuses: Focus.Focuses? = nil
+if focusModule and focusModule:IsA("ModuleScript") then
+	local tags = {}
+	for i, n in index.nations do
+		tags[i] = n.tag
+	end
+	focuses = Focus.new(require(focusModule) :: any, tags)
+end
+local focusSent: { [Player]: number } = {}
+local function sendFocus(player: Player)
+	local nation = seats.byPlayer[player]
+	if not focuses or not nation then
+		return
+	end
+	focusSent[player] = focuses.nations[nation].version
+	remotes.Focus:FireClient(player, Focus.view(focuses, nation))
+end
+
+PlayerSettings.start(remotes.Settings)
 
 -- Total victory points on the map, for the "wins at" line on the scoreboard.
 local totalVictoryPoints = 0
@@ -150,6 +176,7 @@ local function seat(player: Player)
 		if #Armies.ofNation(armies, nation) == 0 then
 			Setup.defaultFront(world, armies, nation)
 		end
+		sendFocus(player)
 	end
 end
 Players.PlayerAdded:Connect(seat)
@@ -164,7 +191,30 @@ remotes.ClientReady.OnServerEvent:Connect(function(player: Player)
 	)
 	remotes.Units:FireClient(player, units:snapshot())
 	sendPlans(player)
+	sendFocus(player)
 	remotes.MatchInfo:FireClient(player, matchInfo())
+end)
+
+-- Focus intents: start, cancel, or pick the party before the first focus.
+local lastFocusOrder: { [Player]: number } = {}
+remotes.FocusOrder.OnServerEvent:Connect(function(player: Player, kind: unknown, id: unknown)
+	local nation = seats.byPlayer[player]
+	if not focuses or not nation or matchOver or world.capitulated[nation] then
+		return
+	end
+	local now = os.clock()
+	if now - (lastFocusOrder[player] or 0) < Config.Match.OrderInterval then
+		return
+	end
+	lastFocusOrder[player] = now
+	if kind == "start" and typeof(id) == "string" then
+		Focus.start(focuses, nation, id, Focus.conditions(world, nation))
+	elseif kind == "cancel" then
+		Focus.cancel(focuses, nation)
+	elseif kind == "party" and typeof(id) == "string" then
+		Focus.setParty(focuses, nation, id)
+	end
+	sendFocus(player)
 end)
 
 -- Move intents. Orders validates types, ownership and targets.
@@ -222,6 +272,8 @@ Players.PlayerRemoving:Connect(function(player)
 	lastDevRequest[player] = nil
 	lastOrder[player] = nil
 	plansSent[player] = nil
+	focusSent[player] = nil
+	lastFocusOrder[player] = nil
 	local nation = seats.byPlayer[player]
 	if nation then
 		-- The AI takes over: drop the player's battle plans so SimpleAI has free hands.
@@ -264,6 +316,43 @@ local function simulate(seconds: number)
 	end
 end
 
+-- Focus clock: real seconds, stopped with the game clock (match over, Studio pause, empty server).
+-- AI majors keep their slot busy with the first focus they can start.
+local nextFocusThink = 0
+local function stepFocuses(seconds: number)
+	if not focuses or matchOver or paused or #Players:GetPlayers() == 0 then
+		return
+	end
+	for _, done in Focus.tick(focuses, seconds) do
+		if not world.capitulated[done.nation] then
+			local applied, skipped = Focus.apply(world, done.nation, done.focus, focuses.pack)
+			if seats.byNation[done.nation] then
+				print(
+					`[server] {index.nations[done.nation].name} completed {done.focus.name} ({applied} effects applied, {skipped} not in this build)`
+				)
+			end
+		end
+	end
+	if os.clock() >= nextFocusThink then
+		nextFocusThink = os.clock() + 2
+		for nation, n in index.nations do
+			local state_ = focuses.nations[nation]
+			if
+				n.major ~= false
+				and seats.byNation[nation] == nil
+				and not world.capitulated[nation]
+				and state_.current == nil
+			then
+				local conditions = Focus.conditions(world, nation)
+				local id = Focus.pickFor(focuses, nation, conditions)
+				if id then
+					Focus.start(focuses, nation, id, conditions)
+				end
+			end
+		end
+	end
+end
+
 -- Dev option: random border flips so two test clients can compare replication.
 local landBorders: { { number } } = {}
 for _, adjacency in index.map.adjacencies do
@@ -300,6 +389,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		serverTick += 1
 		devRandomChange()
 		simulate(tickLength)
+		stepFocuses(tickLength)
 		local changes = state:takeChanges()
 		if #changes > 0 then
 			remotes.Deltas:FireAllClients(ProvinceCodec.encodeDeltas(serverTick, changes))
@@ -311,6 +401,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 		for player, nation in seats.byPlayer do
 			if plansSent[player] ~= (armies.version[nation] or 0) then
 				sendPlans(player)
+			end
+			if focuses and focusSent[player] ~= focuses.nations[nation].version then
+				sendFocus(player)
 			end
 		end
 		if infoDirty or world.hour - lastInfoHour >= 6 then

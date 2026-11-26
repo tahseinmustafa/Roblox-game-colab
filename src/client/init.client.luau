@@ -16,6 +16,7 @@ local ArmyControl = require(script.ArmyControl)
 local CounterStyles = require(script.MapView.CounterStyles)
 local BattlePlans = require(script.MapView.BattlePlans)
 local BattleMarkers = require(script.MapView.BattleMarkers)
+local FocusPanel = require(script.FocusPanel)
 local GroundView = require(script.GroundView)
 local InfoPanel = require(script.InfoPanel)
 local MapCamera = require(script.MapCamera)
@@ -33,7 +34,8 @@ local UnitClient = require(script.UnitClient)
 local UnitCounters = require(script.MapView.UnitCounters)
 local UnitModels = require(script.MapView.UnitModels)
 
-local eraPack = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)) :: any
+local eraFolder = ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)
+local eraPack = require(eraFolder) :: any
 local scenario = eraPack.scenarios[Config.ScenarioId]
 local index = Scenario.index(scenario)
 local units = UnitClient.start() -- before ProvinceClient, which asks the server for snapshots
@@ -330,7 +332,73 @@ symbolsButton = button(`Symbols: {CounterStyles.byId[counters.styleId].name}`, f
 	local nextStyle = CounterStyles.nextUsable(counters.styleId, ownsPass)
 	counters:setStyle(nextStyle.id)
 	symbolsButton.Text = `Symbols: {nextStyle.name}`
+	remotes.Settings:FireServer("counterStyle", nextStyle.id)
 end)
+
+-- Saved settings arrive once after joining (src/server/PlayerSettings.luau).
+remotes.Settings.OnClientEvent:Connect(function(saved: { [string]: any })
+	local style = CounterStyles.byId[if type(saved) == "table" then saved.counterStyle or "" else ""]
+	if style and CounterStyles.usable(style, ownsPass) then
+		counters:setStyle(style.id)
+		symbolsButton.Text = `Symbols: {style.name}`
+	end
+end)
+
+-- National focus panel (F). Only for eras with a focus pack.
+local focusModule = eraFolder:FindFirstChild("focus")
+local focusPanel: FocusPanel.FocusPanel? = nil
+if focusModule and focusModule:IsA("ModuleScript") then
+	local pack = require(focusModule) :: any
+	local panelGui = Instance.new("ScreenGui")
+	panelGui.Name = "FocusUI"
+	panelGui.ResetOnSpawn = false
+	panelGui.DisplayOrder = 5
+	panelGui.Parent = gui.Parent
+	local created = FocusPanel.new(panelGui, pack, function(kind: string, id: string?)
+		remotes.FocusOrder:FireServer(kind, id)
+	end)
+	focusPanel = created
+	local focusButton = button("Focus (F)", function()
+		created:toggle()
+	end)
+	local toast = hudLabel("FocusToast", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 56), 16)
+	toast.Visible = false
+	local toastToken = 0
+	created.completed.Event:Connect(function(name: string)
+		toast.Text = `Focus complete: {name}`
+		toast.Visible = true
+		toastToken += 1
+		local token = toastToken
+		task.delay(5, function()
+			if token == toastToken then
+				toast.Visible = false
+			end
+		end)
+	end)
+	remotes.Focus.OnClientEvent:Connect(function(view: FocusPanel.View)
+		created:setView(view)
+		focusButton.Text = if view.current ~= "" then "Focus (F) ●" else "Focus (F)"
+	end)
+	local function readNation()
+		local nation = index.nations[army.nation]
+		created:setNation(if nation then nation.tag else nil, if nation then nation.name else nil)
+	end
+	Players.LocalPlayer:GetAttributeChangedSignal("Nation"):Connect(readNation)
+	readNation()
+	scoreboard.changed:connect(function(info: Scoreboard.MatchInfo)
+		local atWarWithMajor = false
+		local wars: { { number } } = info.wars or {}
+		for _, pair in wars do
+			local other = if pair[1] == army.nation
+				then pair[2]
+				elseif pair[2] == army.nation then pair[1]
+				else 0
+			local n = index.nations[other]
+			atWarWithMajor = atWarWithMajor or (n ~= nil and n.major ~= false)
+		end
+		created:setConditions({ at_war_with_major = atWarWithMajor })
+	end)
+end
 
 -- Studio only: give the selected province to the next nation, to test replication (#15, #16).
 local function devCycleOwner()
@@ -351,6 +419,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	end
 	if input.KeyCode == Enum.KeyCode.F3 then
 		overlay:toggle()
+	elseif input.KeyCode == Enum.KeyCode.F and focusPanel then
+		focusPanel:toggle()
 	elseif input.KeyCode == Enum.KeyCode.F2 then
 		switchRenderer()
 	elseif input.KeyCode == Enum.KeyCode.G and RunService:IsStudio() then
