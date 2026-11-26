@@ -97,9 +97,13 @@ export type BrigadeDef = {
 	terrainBonus: { [Terrain]: number }?, -- e.g. mountain troops: { mountain = 0.25 }
 }
 
+-- Symbol drawn on the division's map counter (NATO-style, docs/design/03-land-combat.md).
+export type UnitSymbol = "infantry" | "motorized" | "mechanized" | "armor" | "combined" | "mountain"
+
 export type DivisionTemplate = {
 	id: string,
 	name: string,
+	symbol: UnitSymbol,
 	brigades: { string }, -- brigade ids, at most 5
 }
 
@@ -145,6 +149,7 @@ export type EraPack = {
 	brigades: { [string]: BrigadeDef },
 	templates: { [string]: DivisionTemplate },
 	landRules: LandRules,
+	startingArmy: { string }, -- template ids, cycled over a nation's provinces at match start
 	scenarios: { [string]: Scenario },
 }
 

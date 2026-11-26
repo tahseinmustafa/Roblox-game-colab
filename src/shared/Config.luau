@@ -35,6 +35,15 @@ Config.Camera = {
 	PanKeysSpeed = 1.2, -- screen heights per second
 }
 
+Config.Match = {
+	ProvincesPerDivision = 2, -- starting army size: one division per this many land provinces
+	AIThinkHours = 6, -- the AI re-plans for unseated nations every this many in-game hours
+	OrderInterval = 0.15, -- seconds between order intents a player may send
+	-- Wars declared at match start, by nation tag, until diplomacy exists (test map tags).
+	StartWars = { { "RED", "BLU" }, { "GRN", "YEL" } },
+	Speed = 1, -- game speed multiplier, one of Config.Clock.SpeedOptions
+}
+
 Config.Dev = {
 	-- Studio only: the server flips a random border province every few seconds, to test replication.
 	RandomOwnerChanges = false,

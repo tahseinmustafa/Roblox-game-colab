@@ -12,6 +12,16 @@ local pack: Schema.EraPack = {
 	brigades = Units.brigades,
 	templates = Units.templates,
 	landRules = require(script.Rules),
+	-- Mostly infantry with a few faster divisions, so every front has a breakthrough force.
+	startingArmy = {
+		"infantry",
+		"lineInfantry",
+		"infantry",
+		"motorized",
+		"infantryTank",
+		"infantry",
+		"armored",
+	},
 	scenarios = {
 		test = require(script.test) :: Schema.Scenario,
 		sample = require(script.sample) :: Schema.Scenario,

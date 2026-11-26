@@ -36,5 +36,14 @@ design's balance targets, and a 30-day AI war on the test theater. All numbers a
 - **Motorized** was too weak at equal cost (infantry fields twice the divisions per IP and rotates fresh ones in). Its soft attack is now 16 per brigade, so it holds against infantry at equal cost and attacks at least as well as infantry does. It keeps its 2x speed. Tunable in `data/ww2/Units.luau`.
 - At current numbers, Defense and Breakthrough above about 50 rarely matter: incoming attacks are usually below them, so every attack hits at the low rate. Attack, organization and the number of divisions decide most fights. Worth revisiting once tech and doctrines add attack.
 
+## In the match server (#29)
+- `init.server.luau` builds the World at start: wars from `Config.Match.StartWars` (until diplomacy exists), one division per two land provinces from the era's `startingArmy`, capital and border provinces first (`Sim/Setup.luau`). The clock runs only while a player is connected and stops when `World.matchResult` returns a winner.
+- Seats: each joining player takes the first free major nation (then minors) and gets a `Nation` attribute; leaving frees it. `SimpleAI` runs every unseated nation every 6 in-game hours.
+- Replication: `Sim/UnitReplicator.luau` sends a full snapshot to each client after `ClientReady`, then one batched delta per server tick holding only divisions whose wire state changed, plus removed ids. Records are 16 bytes (`Shared/Net/UnitCodec.luau`); strength, organization and progress are sent as bytes, so tiny changes are not re-sent.
+- Orders: the client fires `OrderMove(ids, province)`; `Sim/Orders.luau` drops wrong types, other nations' divisions, duplicates, sea or unknown targets and lists over 64. Target 0 (or the division's own province) means hold. Rate limited to one intent per 0.15 s per player.
+- Client: `UnitClient` mirrors divisions; `MapView/UnitCounters` draws NATO-style counters (symbol per template, count, strength and organization bars, red pulsing border in battle, faded when retreating) in screen space over the map, so they work with both renderers. Divisions of one nation and template in one province moving the same way share a counter. `ArmyControl`: tap a counter to select it (Shift adds), tap a province to move, or drag a counter onto a province; Escape or tapping the selection again clears it. Selected divisions show a line to their target.
+- Headless test: `tests/specs/units.luau` runs 5 AI days with two mirrored clients (one joining on day 2) and checks both match the server exactly.
+
 ## Not done yet
-- Not wired into the match server, so the map prototype in PR #21 is unchanged. Unit replication and counters are #29, fronts and arrows are #30.
+- Needs a Studio check: counter placement over both renderers, tap and drag on touch, and two clients side by side (#29's "done when").
+- Fronts and offensive arrows are #30.

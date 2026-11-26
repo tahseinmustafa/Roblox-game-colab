@@ -1,5 +1,6 @@
 --!strict
--- Match server: loads the scenario, owns province state, replicates it to clients.
+-- Match server: loads the scenario, owns province state and the land simulation, replicates
+-- both to clients.
 -- Clients send intents only; the server validates and decides (docs/design/13-tech-architecture.md).
 
 local Players = game:GetService("Players")
@@ -12,6 +13,11 @@ local Scenario = require(Shared.Map.Scenario)
 local ProvinceCodec = require(Shared.Net.ProvinceCodec)
 local Remotes = require(Shared.Net.Remotes)
 local ProvinceState = require(script.ProvinceState)
+local Orders = require(script.Sim.Orders)
+local Setup = require(script.Sim.Setup)
+local SimpleAI = require(script.Sim.SimpleAI)
+local UnitReplicator = require(script.Sim.UnitReplicator)
+local World = require(script.Sim.World)
 
 -- A strategy map has no avatars.
 Players.CharacterAutoLoads = false
@@ -23,17 +29,54 @@ local index = Scenario.index(scenario)
 local state = ProvinceState.new(index.startOwners, #index.nations)
 local remotes = Remotes.get()
 
+-- Land simulation (issues #23 to #29).
+local world = World.new(index, eraPack, state)
+Setup.wars(world, Config.Match.StartWars)
+Setup.startingArmies(world, Config.Match.ProvincesPerDivision)
+local units = UnitReplicator.new(world)
+local seats = Setup.newSeats()
+local matchOver = false
+
 print(
 	`[server] {eraPack.name} / {scenario.name}: {#index.map.provinces} provinces, {#index.nations} nations, {Config.TickRate} ticks/s`
 )
 
 local serverTick = 0
 
+-- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
+local function seat(player: Player)
+	local nation = Setup.seat(world, seats, player)
+	player:SetAttribute("Nation", nation or 0)
+	if nation then
+		print(`[server] {player.Name} plays {index.nations[nation].name}`)
+	end
+end
+Players.PlayerAdded:Connect(seat)
+for _, player in Players:GetPlayers() do
+	seat(player)
+end
+
 remotes.ClientReady.OnServerEvent:Connect(function(player: Player)
 	remotes.Snapshot:FireClient(
 		player,
 		ProvinceCodec.encodeSnapshot(serverTick, state.owners, state.controllers)
 	)
+	remotes.Units:FireClient(player, units:snapshot())
+end)
+
+-- Move intents. Orders validates types, ownership and targets.
+local lastOrder: { [Player]: number } = {}
+remotes.OrderMove.OnServerEvent:Connect(function(player: Player, ids: unknown, target: unknown)
+	local nation = seats.byPlayer[player]
+	if not nation or matchOver then
+		return
+	end
+	local now = os.clock()
+	if now - (lastOrder[player] or 0) < Config.Match.OrderInterval then
+		return
+	end
+	lastOrder[player] = now
+	Orders.move(world, nation, ids, target)
 end)
 
 -- Studio-only debug intent: change a province's owner. Validated like any other intent.
@@ -59,7 +102,36 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	lastDevRequest[player] = nil
+	lastOrder[player] = nil
+	Setup.unseat(seats, player)
 end)
+
+-- Game clock: Config.Clock.HoursPerSecond in-game hours per real second at speed 1. The clock
+-- runs only while someone is connected.
+local pendingHours = 0
+local function simulate(seconds: number)
+	if matchOver or #Players:GetPlayers() == 0 then
+		return
+	end
+	pendingHours += seconds * Config.Clock.HoursPerSecond * Config.Match.Speed
+	while pendingHours >= 1 do
+		pendingHours -= 1
+		if world.hour % Config.Match.AIThinkHours == 0 then
+			for nation = 1, #index.nations do
+				if seats.byNation[nation] == nil then
+					SimpleAI.think(world, nation)
+				end
+			end
+		end
+		World.step(world)
+		local result = World.matchResult(world)
+		if result then
+			matchOver = true
+			print(`[server] match won by {index.nations[result.winner].name} ({result.reason})`)
+			break
+		end
+	end
+end
 
 -- Dev option: random border flips so two test clients can compare replication.
 local landBorders: { { number } } = {}
@@ -96,9 +168,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		accumulator -= tickLength
 		serverTick += 1
 		devRandomChange()
+		simulate(tickLength)
 		local changes = state:takeChanges()
 		if #changes > 0 then
 			remotes.Deltas:FireAllClients(ProvinceCodec.encodeDeltas(serverTick, changes))
+		end
+		local unitDeltas = units:takeDeltas()
+		if unitDeltas then
+			remotes.Units:FireAllClients(unitDeltas)
 		end
 	end
 end)

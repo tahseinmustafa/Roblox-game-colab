@@ -12,6 +12,8 @@ local NAMES = {
 	"Snapshot", -- server -> one client: buffer (ProvinceCodec snapshot)
 	"Deltas", -- server -> all clients: buffer (ProvinceCodec deltas), once per tick with changes
 	"DevSetOwner", -- client -> server: (provinceId, nationIndex); honored only in Studio
+	"Units", -- server -> clients: buffer (UnitCodec snapshot to one client, deltas to all)
+	"OrderMove", -- client -> server: ({ divisionId }, targetProvinceId); 0 = hold
 }
 
 export type Remotes = {
@@ -19,6 +21,8 @@ export type Remotes = {
 	Snapshot: RemoteEvent,
 	Deltas: RemoteEvent,
 	DevSetOwner: RemoteEvent,
+	Units: RemoteEvent,
+	OrderMove: RemoteEvent,
 }
 
 local Remotes = {}

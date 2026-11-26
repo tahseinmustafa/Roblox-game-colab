@@ -160,31 +160,37 @@ local templates: { [string]: Schema.DivisionTemplate } = {
 	infantry = {
 		id = "infantry",
 		name = "Infantry Division",
+		symbol = "infantry",
 		brigades = { "infantry", "infantry", "infantry", "infantry", "artillery" },
 	},
 	lineInfantry = {
 		id = "lineInfantry",
 		name = "Line Infantry Division",
+		symbol = "infantry",
 		brigades = { "infantry", "infantry", "infantry", "infantry", "infantry" },
 	},
 	infantryTank = {
 		id = "infantryTank",
 		name = "Infantry Tank Division",
+		symbol = "combined",
 		brigades = { "infantry", "infantry", "infantry", "infantry", "armor" },
 	},
 	motorized = {
 		id = "motorized",
 		name = "Motorized Division",
+		symbol = "motorized",
 		brigades = { "motorized", "motorized", "motorized", "motorized", "motorizedArtillery" },
 	},
 	armored = {
 		id = "armored",
 		name = "Armored Division",
+		symbol = "armor",
 		brigades = { "armor", "armor", "motorized", "motorized", "motorizedArtillery" },
 	},
 	mountain = {
 		id = "mountain",
 		name = "Mountain Division",
+		symbol = "mountain",
 		brigades = { "mountain", "mountain", "mountain", "mountain", "artillery" },
 	},
 }

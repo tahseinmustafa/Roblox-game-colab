@@ -1,0 +1,105 @@
+--!strict
+-- Match start: starting armies and which nations players control (issue #29).
+-- No Roblox APIs, so it runs headless in Lune.
+
+local World = require(script.Parent.World)
+
+local Setup = {}
+
+-- One division per `provincesPerDivision` land provinces a nation controls, cycling through the
+-- era's starting army. The capital and the provinces nearest the enemy fill first.
+function Setup.startingArmies(world: World.World, provincesPerDivision: number?)
+	local per = provincesPerDivision or 2
+	local index = world.index
+	for nation, n in index.nations do
+		local provinces = {}
+		for id, p in index.map.provinces do
+			if p.kind == "land" and world.state.controllers[id] == nation then
+				table.insert(provinces, id)
+			end
+		end
+		-- Border provinces first, then by id, so the result is deterministic.
+		local function border(id: number): boolean
+			for _, other in index.neighbors[id] do
+				local c = world.state.controllers[other]
+				if index.map.provinces[other].kind == "land" and c ~= 0 and c ~= nation then
+					return true
+				end
+			end
+			return false
+		end
+		table.sort(provinces, function(a, b)
+			if (a == n.capital) ~= (b == n.capital) then
+				return a == n.capital
+			end
+			local ba, bb = border(a), border(b)
+			if ba ~= bb then
+				return ba
+			end
+			return a < b
+		end)
+		local army = world.era.startingArmy
+		for i = 1, math.floor(#provinces / per) do
+			World.spawn(world, nation, army[(i - 1) % #army + 1], provinces[i])
+		end
+	end
+end
+
+-- Declare the wars listed by nation tag, e.g. { { "RED", "BLU" } }. Unknown tags are skipped.
+function Setup.wars(world: World.World, wars: { { string } })
+	local byTag = world.index.nationIndexByTag
+	for _, pair in wars do
+		local a, b = byTag[pair[1]], byTag[pair[2]]
+		if a and b then
+			World.declareWar(world, a, b)
+		end
+	end
+end
+
+-- Seats: which player controls which nation. Players take the first free major nation, then
+-- minors; nations without a player are run by the AI.
+export type Seats = {
+	byPlayer: { [any]: number },
+	byNation: { [number]: any },
+}
+
+function Setup.newSeats(): Seats
+	return { byPlayer = {}, byNation = {} }
+end
+
+function Setup.seat(world: World.World, seats: Seats, player: any): number?
+	local existing = seats.byPlayer[player]
+	if existing then
+		return existing
+	end
+	local order = {}
+	for i, n in world.index.nations do
+		if not world.capitulated[i] then
+			table.insert(order, { index = i, major = n.major ~= false })
+		end
+	end
+	table.sort(order, function(a, b)
+		if a.major ~= b.major then
+			return a.major
+		end
+		return a.index < b.index
+	end)
+	for _, entry in order do
+		if seats.byNation[entry.index] == nil then
+			seats.byNation[entry.index] = player
+			seats.byPlayer[player] = entry.index
+			return entry.index
+		end
+	end
+	return nil -- every nation is taken: spectator
+end
+
+function Setup.unseat(seats: Seats, player: any)
+	local nation = seats.byPlayer[player]
+	if nation then
+		seats.byPlayer[player] = nil
+		seats.byNation[nation] = nil
+	end
+end
+
+return Setup

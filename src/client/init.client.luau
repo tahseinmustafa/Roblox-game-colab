@@ -12,6 +12,7 @@ local Config = require(Shared.Config)
 local Remotes = require(Shared.Net.Remotes)
 local Scenario = require(Shared.Map.Scenario)
 
+local ArmyControl = require(script.ArmyControl)
 local InfoPanel = require(script.InfoPanel)
 local MapCamera = require(script.MapCamera)
 local MapContext = require(script.MapView.MapContext)
@@ -21,9 +22,13 @@ local RendererImage = require(script.MapView.RendererImage)
 local RendererMeshes = require(script.MapView.RendererMeshes)
 local RendererTypes = require(script.MapView.RendererTypes)
 local SelectionOutline = require(script.MapView.SelectionOutline)
+local UnitClient = require(script.UnitClient)
+local UnitCounters = require(script.MapView.UnitCounters)
 
 local eraPack = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)) :: any
-local index = Scenario.index(eraPack.scenarios[Config.ScenarioId])
+local scenario = eraPack.scenarios[Config.ScenarioId]
+local index = Scenario.index(scenario)
+local units = UnitClient.start() -- before ProvinceClient, which asks the server for snapshots
 local state = ProvinceClient.start(index.startOwners)
 local remotes = Remotes.get()
 
@@ -80,6 +85,45 @@ local panel = InfoPanel.new(gui, index, state.owners, state.controllers)
 local outline = SelectionOutline.new(ctx)
 local selected = 0
 
+-- Divisions: counters, selection and move orders (#29).
+local function hudLabel(name: string, anchor: Vector2, position: UDim2, textSize: number): TextLabel
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.AnchorPoint = anchor
+	l.Position = position
+	l.Size = UDim2.fromOffset(0, textSize + 14)
+	l.AutomaticSize = Enum.AutomaticSize.X
+	l.BackgroundColor3 = Color3.fromRGB(38, 34, 30)
+	l.BackgroundTransparency = 0.15
+	l.TextColor3 = Color3.fromRGB(235, 228, 210)
+	l.Font = Enum.Font.GothamMedium
+	l.TextSize = textSize
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = l
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = l
+	l.Parent = gui
+	return l
+end
+
+local hint = hudLabel("OrderHint", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 8), 15)
+local clock = hudLabel("Clock", Vector2.new(0, 0), UDim2.fromOffset(12, 8), 15)
+local counters = UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance)
+local army = ArmyControl.new(ctx, index, units, counters, hint)
+
+-- Game date from the scenario start date and the server's game hour.
+local year, month, day = string.match(scenario.startDate, "^(%d+)-(%d+)-(%d+)$")
+local startTime = DateTime.fromUniversalTime(tonumber(year) or 1939, tonumber(month) or 9, tonumber(day) or 1)
+local function refreshClock()
+	local now = DateTime.fromUnixTimestamp(startTime.UnixTimestamp + units.hour * 3600)
+	clock.Text = now:FormatUniversalTime("D MMM YYYY, HH:00", "en-us")
+end
+units.changed:connect(refreshClock)
+refreshClock()
+
 local function selectProvince(id: number)
 	selected = id
 	if id == 0 then
@@ -94,6 +138,10 @@ end
 camera.tapped:connect(function(screen: Vector2)
 	local ray = workspace.CurrentCamera:ScreenPointToRay(screen.X, screen.Y)
 	local id = ctx:pick(ray)
+	if army:hasSelection() then
+		army:tapProvince(id) -- with divisions selected, a tap on the map is a move order
+		return
+	end
 	selectProvince(if id == selected then 0 else id)
 end)
 panel.closed.Event:Connect(function()
