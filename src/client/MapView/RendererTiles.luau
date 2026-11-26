@@ -261,7 +261,14 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			label = label,
 			open = open or CLOSED,
 		}
-		paint(tile, -pad, -pad, iw + pad, ih + pad)
+		-- Writing fails in a published place without "Allow Mesh / Image APIs" (see RendererImage).
+		local painted, paintError = pcall(paint, tile, -pad, -pad, iw + pad, ih + pad)
+		if not painted then
+			warn(`[map] could not paint a map tile image ({paintError})`)
+			part:Destroy()
+			image:Destroy()
+			return nil
+		end
 		if detail then
 			label.ImageTransparency = 1
 			TweenService:Create(label, TweenInfo.new(FADE_SECONDS), { ImageTransparency = 0 }):Play()

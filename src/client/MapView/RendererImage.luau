@@ -129,7 +129,14 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	end
 
 	paint(0, 0, width, height)
-	upload(0, 0, width, height)
+	-- A published place without "Allow Mesh / Image APIs" can create the image but not write
+	-- it (playtest #32): fall back to the meshes renderer instead of stopping the client script.
+	local uploaded, uploadError = pcall(upload, 0, 0, width, height)
+	if not uploaded then
+		warn(`[map] EditableImage not writable ({uploadError}); use the meshes renderer`)
+		image:Destroy()
+		return nil
+	end
 
 	local spp = ctx.studsPerPixel
 	local part = Instance.new("Part")
