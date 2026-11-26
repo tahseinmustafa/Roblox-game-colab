@@ -38,6 +38,15 @@ local units = UnitReplicator.new(world)
 local seats = Setup.newSeats()
 local armies = Armies.new()
 local matchOver = false
+local result: World.MatchResult? = nil
+local speed = Config.Match.Speed
+local paused = false
+
+-- Total victory points on the map, for the "wins at" line on the scoreboard.
+local totalVictoryPoints = 0
+for _, p in index.map.provinces do
+	totalVictoryPoints += p.victoryPoints
+end
 
 print(
 	`[server] {eraPack.name} / {scenario.name}: {#index.map.provinces} provinces, {#index.nations} nations, {Config.TickRate} ticks/s`
@@ -62,8 +71,56 @@ local function sendPlans(player: Player)
 	remotes.Plans:FireClient(player, plans)
 end
 
+-- Scoreboard, clock speed and result for everyone (#27). Small table; sent every few game hours.
+local function matchInfo()
+	local scores = {}
+	for nation = 1, #index.nations do
+		scores[nation] = if world.capitulated[nation] then 0 else World.score(world, nation)
+	end
+	local capitulated = {}
+	for nation = 1, #index.nations do
+		capitulated[nation] = world.capitulated[nation] == true
+	end
+	return {
+		hour = world.hour,
+		speed = speed,
+		paused = paused,
+		scores = scores,
+		capitulated = capitulated,
+		winAt = world.rules.winScoreShare * totalVictoryPoints,
+		winner = if result then result.winner else 0,
+		reason = if result then result.reason else "",
+	}
+end
+local infoDirty = true
+local lastInfoHour = -1
+
+-- The host (first player still connected) controls speed and pause. In Studio anyone can.
+local joinOrder: { Player } = {}
+local function isHost(player: Player): boolean
+	return RunService:IsStudio() or joinOrder[1] == player
+end
+
+remotes.SetSpeed.OnServerEvent:Connect(function(player: Player, value: unknown)
+	if not isHost(player) or matchOver or typeof(value) ~= "number" then
+		return
+	end
+	if value == 0 then
+		paused = not paused
+	elseif table.find(Config.Clock.SpeedOptions, value :: number) then
+		speed = value :: number
+		paused = false
+	else
+		return
+	end
+	infoDirty = true
+end)
+
 -- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
 local function seat(player: Player)
+	if not table.find(joinOrder, player) then
+		table.insert(joinOrder, player)
+	end
 	local nation = Setup.seat(world, seats, player)
 	player:SetAttribute("Nation", nation or 0)
 	if nation then
@@ -82,6 +139,7 @@ remotes.ClientReady.OnServerEvent:Connect(function(player: Player)
 	)
 	remotes.Units:FireClient(player, units:snapshot())
 	sendPlans(player)
+	remotes.MatchInfo:FireClient(player, matchInfo())
 end)
 
 -- Move intents. Orders validates types, ownership and targets.
@@ -147,16 +205,20 @@ Players.PlayerRemoving:Connect(function(player)
 		end
 	end
 	Setup.unseat(seats, player)
+	local i = table.find(joinOrder, player)
+	if i then
+		table.remove(joinOrder, i)
+	end
 end)
 
 -- Game clock: Config.Clock.HoursPerSecond in-game hours per real second at speed 1. The clock
 -- runs only while someone is connected.
 local pendingHours = 0
 local function simulate(seconds: number)
-	if matchOver or #Players:GetPlayers() == 0 then
+	if matchOver or paused or #Players:GetPlayers() == 0 then
 		return
 	end
-	pendingHours += seconds * Config.Clock.HoursPerSecond * Config.Match.Speed
+	pendingHours += seconds * Config.Clock.HoursPerSecond * speed
 	while pendingHours >= 1 do
 		pendingHours -= 1
 		if world.hour % Config.Match.AIThinkHours == 0 then
@@ -170,10 +232,12 @@ local function simulate(seconds: number)
 			Armies.think(armies, world)
 		end
 		World.step(world)
-		local result = World.matchResult(world)
-		if result then
+		local outcome = World.matchResult(world)
+		if outcome then
+			result = outcome
 			matchOver = true
-			print(`[server] match won by {index.nations[result.winner].name} ({result.reason})`)
+			infoDirty = true
+			print(`[server] match won by {index.nations[outcome.winner].name} ({outcome.reason})`)
 			break
 		end
 	end
@@ -227,6 +291,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 			if plansSent[player] ~= (armies.version[nation] or 0) then
 				sendPlans(player)
 			end
+		end
+		if infoDirty or world.hour - lastInfoHour >= 6 then
+			infoDirty = false
+			lastInfoHour = world.hour
+			remotes.MatchInfo:FireAllClients(matchInfo())
 		end
 	end
 end)

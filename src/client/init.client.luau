@@ -21,6 +21,7 @@ local MapContext = require(script.MapView.MapContext)
 local PerfOverlay = require(script.PerfOverlay)
 local PlanClient = require(script.PlanClient)
 local ProvinceClient = require(script.ProvinceClient)
+local Scoreboard = require(script.Scoreboard)
 local RendererImage = require(script.MapView.RendererImage)
 local RendererMeshes = require(script.MapView.RendererMeshes)
 local RendererTypes = require(script.MapView.RendererTypes)
@@ -119,6 +120,9 @@ local counters =
 	UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance, Config.Counters.DefaultStyle)
 local army = ArmyControl.new(ctx, index, units, counters, hint)
 BattlePlans.new(ctx, plans, function()
+	return army.nation
+end)
+local scoreboard = Scoreboard.new(gui, index, function()
 	return army.nation
 end)
 
@@ -224,6 +228,21 @@ button("Stats", function()
 	overlay:toggle()
 end)
 button("Renderer", switchRenderer)
+
+-- Game speed (host only; in Studio anyone). The server ignores everyone else.
+local pauseButton = button("Pause", function()
+	remotes.SetSpeed:FireServer(0)
+end)
+local speedButton = button("Speed 1x", function()
+	local options = Config.Clock.SpeedOptions
+	local current = if scoreboard.info then scoreboard.info.speed else 1
+	local i = table.find(options, current) or 1
+	remotes.SetSpeed:FireServer(options[i % #options + 1])
+end)
+scoreboard.changed:connect(function(info)
+	pauseButton.Text = if info.paused then "Resume" else "Pause"
+	speedButton.Text = `Speed {info.speed}x`
+end)
 
 -- Counter style toggle (cosmetic). Paid styles will check pass ownership confirmed by the server;
 -- until those exist, only the free styles are listed. Kept for this session only for now.
