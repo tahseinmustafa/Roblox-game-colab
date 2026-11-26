@@ -262,7 +262,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			open = open or CLOSED,
 		}
 		-- Writing fails in a published place without "Allow Mesh / Image APIs" (see RendererImage).
-		local painted, paintError = pcall(paint, tile, -pad, -pad, iw + pad, ih + pad)
+		local painted, paintError = pcall(function()
+			paint(tile, -pad, -pad, iw + pad, ih + pad)
+		end)
 		if not painted then
 			warn(`[map] could not paint a map tile image ({paintError})`)
 			part:Destroy()

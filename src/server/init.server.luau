@@ -65,6 +65,9 @@ local function sendFocus(player: Player)
 	end
 	focusSent[player] = focuses.nations[nation].version
 	local view = Focus.view(focuses, nation)
+	if not view then
+		return
+	end
 	view.running = not (matchOver or paused)
 	remotes.Focus:FireClient(player, view)
 end
