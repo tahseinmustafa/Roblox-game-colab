@@ -16,7 +16,7 @@ Config.TickRate = 5
 -- 2 hours (docs/design/01-overview-and-eras.md#core-loop). The land simulation steps in hours.
 Config.Clock = {
 	HoursPerSecond = 8,
-	SpeedOptions = { 0.5, 1, 2, 3 }, -- host setting
+	SpeedOptions = { 0.5, 1, 2, 3 }, -- Studio test tool only; live matches run at Config.Match.Speed
 }
 
 Config.Map = {

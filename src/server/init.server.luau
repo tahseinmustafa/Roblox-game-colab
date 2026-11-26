@@ -95,9 +95,8 @@ end
 local infoDirty = true
 local lastInfoHour = -1
 
--- PvP: nobody changes speed or pauses during a live match. Speed is fixed before the match
--- (Config.Match.Speed, later a lobby setting); a pause vote is planned (docs/design/09).
--- Pause and speed buttons exist only in Studio, for testing.
+-- PvP with many players per server: no pausing or speed changes in live matches, ever
+-- (docs/design/09). Pause and speed exist only in Studio, as test tools.
 local function canControlClock(_player: Player): boolean
 	return RunService:IsStudio() and Config.Dev.ClockControls
 end

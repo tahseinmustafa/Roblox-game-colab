@@ -16,7 +16,7 @@ Based on the team's experience with Countryball Conquest WW2 (description from T
 | Tanks need mass and max research | A single armor brigade attached to a division is effective from tech level 1; research adds reliability and specialization, not basic viability ([03](03-land-combat.md)) |
 
 ## Core loop
-The match runs on a game clock (pausable by vote) where 1 real second is about 1 in-game hour at normal speed (tunable). A 1939 to 1945 match targets 60 to 90 minutes; a "Blitz" mode starts in 1941 on a smaller theater for 30 minutes.
+The match runs on a fixed-speed game clock (no pausing or speed changes in live matches; see [09](09-multiplayer.md)) where 1 real second is about 1 in-game hour at normal speed (tunable). A 1939 to 1945 match targets 60 to 90 minutes; a "Blitz" mode starts in 1941 on a smaller theater for 30 minutes.
 
 Moment-to-moment loop:
 1. Read the map: fronts, supply, enemy intel.
