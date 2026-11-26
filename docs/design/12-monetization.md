@@ -11,7 +11,7 @@ Prices below are starting guesses, not researched price points. Roblox platform 
 | Permanent cosmetics | Pass (one-time) | Bundles: counter styles, map themes, titles | Roblox states creators earn 70% of Robux spent on their own passes sold in their game |
 | Shop items | Developer product (repeatable) | Single skins, camo, portraits, gifts for friends | We store ownership ourselves in DataStore; repeat purchases allowed |
 | Season pass | Developer product, once per season | Premium track of cosmetics; free track for everyone | Season length about 8 to 10 weeks (guess) |
-| Monthly club | Subscription | Monthly cosmetic drop plus a title | Revenue terms not checked yet; read the subscriptions page first |
+| Monthly club | Subscription | Monthly cosmetic drop plus a title | Terms in [growth.md section 7](growth.md#7-monetization-plan-additions-to-12-monetizationmd); recommended later, not at launch |
 | Private servers | Roblox private servers | Friend-group matches with custom rules | Roblox Plus subscribers get paid private servers free; see below |
 | Engagement | Creator Rewards (automatic) | Nothing to sell: long, fun sessions pay | Replaces the old Premium Payouts |
 
@@ -28,7 +28,7 @@ Not planned at launch: ads (immersive or rewarded video). If added later, reward
 | General portrait / uniform | Developer product | 50 to 100 R$ | Looks only, never skill |
 | Gift a cosmetic | Developer product | Same as item | Sends a shop item to a friend |
 | Season premium track | Developer product | 399 R$ per season | Cosmetics and titles unlocked by playing that season |
-| War Room Club | Subscription | Decide after reading the subscription terms | Monthly cosmetic plus title |
+| War Room Club | Subscription | Later; see growth.md section 7 for price tiers | Monthly cosmetic plus title |
 
 Free players earn cosmetics through match XP and the free season track, so the shop is optional.
 
@@ -54,7 +54,7 @@ Free players earn cosmetics through match XP and the free season track, so the s
 5. Shop opens from the lobby and post-match screen only, never mid-battle.
 
 ## What we do not sell
-Paid nations, paid generals or traits, paid tech, paid speed-ups, paid manpower or IP, loot boxes with random items.
+Paid nations, paid generals or traits, paid tech, paid speed-ups, paid manpower or IP, loot boxes or any paid random items (Roblox odds-disclosure and regional rules also apply; see growth.md section 7).
 
 ## Sources
 Read on 2026-11-26:
@@ -67,6 +67,6 @@ Read on 2026-11-26:
 - Regional pricing: https://create.roblox.com/docs/production/monetization/regional-pricing
 - Monetization overview (70% pass share, list of methods): https://create.roblox.com/docs/monetize-experiences
 
-Not yet checked: revenue terms for developer products, subscriptions, private servers and ads.
+Subscription terms, paid-random-item rules and competitor price benchmarks are verified in [growth.md section 7](growth.md#7-monetization-plan-additions-to-12-monetizationmd). Not yet checked: revenue share for developer products and private servers.
 
 > **Open question:** final prices, season length, and whether to launch the subscription at launch or later.

@@ -28,7 +28,7 @@ Working name: **Roblox Game** (final name is an open question, see [01](01-overv
 | 12 | [Monetization](12-monetization.md) | Non-pay-to-win plan: Robux products, pricing, revenue streams |
 | 13 | [Technical architecture](13-tech-architecture.md) | Server sim, networking, rendering, tooling |
 | 14 | [Roadmap](14-roadmap.md) | Phases, gates, dev split |
-| 15 | [Growth and competitors](15-growth.md) | Placeholder: popularity and competitor research |
+| - | [Growth, competitors and monetization research](growth.md) | Competitors, discovery, launch plan, verified subscription terms (PR #18) |
 
 All numbers in these docs are starting guesses for playtesting, not tuned values.
 
