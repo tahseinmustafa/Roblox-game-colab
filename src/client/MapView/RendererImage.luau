@@ -21,7 +21,8 @@ local ALPHA = { sea = 0.35, province = 0.55, coast = 0.85, nation = 0.9 }
 function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	local width, height = ctx.map.width, ctx.map.height
 	local ok, result = pcall(function()
-		return AssetService:CreateEditableImage({ Size = Vector2.new(width, height) })
+		-- Transposed: see upload below.
+		return AssetService:CreateEditableImage({ Size = Vector2.new(height, width) })
 	end)
 	if not ok or result == nil then
 		warn(`[map] EditableImage unavailable ({result}); use the meshes renderer`)
@@ -110,17 +111,21 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		end
 	end
 
+	-- A SurfaceGui on the Top face is turned 90 degrees against the world: its x axis runs
+	-- along -Z and its y axis along +X (measured in Studio). Map pixel (x, y) belongs at world
+	-- (x, y) * spp (MapContext.toWorld), so the image is height wide and width tall, and image
+	-- pixel (height - 1 - y, x) holds map pixel (x, y).
 	local function upload(x0: number, y0: number, x1: number, y1: number)
 		local w, h = x1 - x0, y1 - y0
-		if w == width and h == height then
-			image:WritePixelsBuffer(Vector2.zero, Vector2.new(width, height), pixels)
-			return
-		end
 		local region = buffer.create(w * h * 4)
-		for y = 0, h - 1 do
-			buffer.copy(region, y * w * 4, pixels, ((y0 + y) * width + x0) * 4, w * 4)
+		for y = y0, y1 - 1 do
+			local column = (y1 - 1 - y) * 4
+			local source = (y * width + x0) * 4
+			for i = 0, w - 1 do
+				buffer.writeu32(region, i * h * 4 + column, buffer.readu32(pixels, source + i * 4))
+			end
 		end
-		image:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(w, h), region)
+		image:WritePixelsBuffer(Vector2.new(height - y1, x0), Vector2.new(h, w), region)
 	end
 
 	paint(0, 0, width, height)
@@ -142,7 +147,7 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Top
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(width, height)
+	gui.CanvasSize = Vector2.new(height, width) -- transposed like the image
 	gui.LightInfluence = 0
 	gui.Adornee = part
 	gui.Parent = part
