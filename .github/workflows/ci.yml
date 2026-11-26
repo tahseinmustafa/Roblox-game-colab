@@ -14,7 +14,7 @@ jobs:
 
       - name: Install Rokit
         run: |
-          curl -sSfL https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          curl -sSfL --retry 5 --retry-all-errors https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
 
       - name: Install tools from rokit.toml
@@ -37,7 +37,7 @@ jobs:
       - name: Type check (luau-lsp, strict)
         run: |
           rojo sourcemap default.project.json -o sourcemap.json
-          curl -sSfL -o globalTypes.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
+          curl -sSfL --retry 5 --retry-all-errors -o globalTypes.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
           luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src data
 
   mapdata:
