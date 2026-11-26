@@ -31,17 +31,19 @@ local GroundView = {}
 
 local DRAG_THRESHOLD = 8
 
+-- The default PlayerModule's controls, if this place has one in PlayerScripts. Newer places
+-- load the default controls elsewhere, so never wait for it: WaitForChild here blocked
+-- switching back to the map forever (playtest #32, G5 and G8).
 local function controls(): any?
-	local player = Players.LocalPlayer
-	local ok, module = pcall(function()
-		return require(
-				player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: ModuleScript
-			) :: any
-	end)
-	if ok and module then
-		return module:GetControls()
+	local scripts = Players.LocalPlayer:FindFirstChild("PlayerScripts")
+	local module = if scripts then scripts:FindFirstChild("PlayerModule") else nil
+	if not module or not module:IsA("ModuleScript") then
+		return nil
 	end
-	return nil
+	local ok, result = pcall(function()
+		return (require(module) :: any):GetControls()
+	end)
+	return if ok then result else nil
 end
 
 function GroundView.new(
@@ -63,6 +65,8 @@ function GroundView.new(
 		return if character then character:FindFirstChildOfClass("Humanoid") else nil
 	end
 
+	-- Without the PlayerModule the avatar is held still instead, so WASD only pans the map.
+	local defaultJump: number? = nil
 	local function setControls(enabled: boolean)
 		local c = controls()
 		if c then
@@ -71,6 +75,12 @@ function GroundView.new(
 			else
 				c:Disable()
 			end
+		end
+		local h = humanoid()
+		if h then
+			defaultJump = defaultJump or h.JumpHeight
+			h.WalkSpeed = if enabled then cfg.WalkSpeed else 0
+			h.JumpHeight = if enabled then defaultJump :: number else 0
 		end
 	end
 

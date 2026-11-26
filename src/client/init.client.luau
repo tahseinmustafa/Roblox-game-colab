@@ -48,6 +48,15 @@ Lighting.GlobalShadows = false
 Lighting.ClockTime = 12
 Lighting.Ambient = Color3.fromRGB(180, 180, 180)
 Lighting.OutdoorAmbient = Color3.fromRGB(180, 180, 180)
+-- No distance haze or fog: the strategic camera sits thousands of studs above the world map,
+-- where the default place's Atmosphere turns the whole map grey (playtest #32, H4).
+Lighting.FogEnd = 1e6
+for _, effect in Lighting:GetChildren() do
+	if effect:IsA("Atmosphere") then
+		effect.Density = 0
+		effect.Haze = 0
+	end
+end
 
 local ctx = MapContext.new(index, state)
 

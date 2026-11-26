@@ -40,6 +40,8 @@ local FEATHER = 48 -- detail pixels of soft edge toward areas with no detail til
 local THICKNESS = 0.05
 local DETAIL_Y = -THICKNESS / 2 -- detail top face at y = 0 (the walking floor)
 local OVERVIEW_DROP = 0.5 -- overview this many studs per map pixel lower, clear of depth fighting
+local DETAIL_STAGGER = 0.05 -- studs; every other detail tile sits this much higher
+local OVERVIEW_STAGGER = 0.2 -- every other overview chunk sits this much higher (see below)
 
 -- No seams (user feedback 2026-11-26: tiles must not show). The two layers are painted to match:
 -- * the paper grain is defined on 2 x 2 map-pixel blocks, so the overview (1 pixel per block)
@@ -57,8 +59,9 @@ type Tile = {
 	w: number, -- map pixels covered
 	h: number,
 	scale: number, -- map pixels per image pixel
-	iw: number, -- image size before transposing
+	iw: number, -- tile size in image pixels, without the apron
 	ih: number,
+	pad: number, -- apron: image pixels painted past each side, over the neighbor's chunk
 	image: EditableImage,
 	part: Part,
 	label: ImageLabel,
@@ -129,7 +132,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		if d >= FEATHER then
 			return 1
 		end
-		local t = d / FEATHER
+		local t = math.max(d, 0) / FEATHER -- apron pixels past an open side are clear
 		return t * t * (3 - 2 * t)
 	end
 
@@ -137,19 +140,21 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		return buffer.readu16(ids, (y * width + x) * 2)
 	end
 
-	-- Paint image pixels [i0, i1) x [j0, j1) of a tile and upload them.
+	-- Paint tile pixels [i0, i1) x [j0, j1) of a tile and upload them. With an apron, i and j run
+	-- from -pad to iw + pad - 1.
 	local function paint(tile: Tile, i0: number, j0: number, i1: number, j1: number)
 		local s = tile.scale
+		local pad = tile.pad
 		local alphas = if s > 1 then overviewA else borderA
 		local feather = s == 1
 		local half = s // 2
 		local rows, cols = i1 - i0, j1 - j0
 		local region = buffer.create(rows * cols * 4)
 		for j = j0, j1 - 1 do
-			local y = math.min(tile.y0 + j * s + half, height - 1)
+			local y = math.clamp(tile.y0 + j * s + half, 0, height - 1)
 			local column = (j1 - 1 - j) * 4
 			for i = i0, i1 - 1 do
-				local x = math.min(tile.x0 + i * s + half, width - 1)
+				local x = math.clamp(tile.x0 + i * s + half, 0, width - 1)
 				local id = idAt(x, y)
 				local grain = 1 + MapStyle.grain(x // 2, y // 2) * GRAIN
 				local r, g, b = fillR[id] * grain, fillG[id] * grain, fillB[id] * grain
@@ -179,7 +184,11 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				buffer.writeu8(region, offset + 3, if feather then 255 * edgeAlpha(tile, i, j) else 255)
 			end
 		end
-		tile.image:WritePixelsBuffer(Vector2.new(tile.ih - j1, i0), Vector2.new(cols, rows), region)
+		tile.image:WritePixelsBuffer(
+			Vector2.new(tile.ih + pad - j1, i0 + pad),
+			Vector2.new(cols, rows),
+			region
+		)
 	end
 
 	local root = Instance.new("Folder")
@@ -198,8 +207,13 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		open: { left: boolean, right: boolean, top: boolean, bottom: boolean }?
 	): Tile?
 		local iw, ih = math.ceil(w / scale), math.ceil(h / scale)
+		-- An image edge is drawn soft, which showed what lies beneath as a straight line between
+		-- tiles (playtest #32, H3). A one-pixel apron painted from the neighbor's map pixels and
+		-- drawn past the face puts that soft edge over the neighbor.
+		local detail = scale == 1
+		local pad = 1
 		local ok, result = pcall(function()
-			return AssetService:CreateEditableImage({ Size = Vector2.new(ih, iw) })
+			return AssetService:CreateEditableImage({ Size = Vector2.new(ih + 2 * pad, iw + 2 * pad) })
 		end)
 		if not ok or result == nil then
 			warn(`[map] could not create a map tile image ({result})`)
@@ -207,7 +221,6 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		end
 		local image: EditableImage = result
 		local part = Instance.new("Part")
-		local detail = scale == 1
 		part.Name = if detail then `Tile_{x0}_{y0}` else `Overview_{x0}_{y0}`
 		part.Anchored = true
 		part.CanCollide = false
@@ -225,10 +238,12 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 		gui.CanvasSize = Vector2.new(ih, iw)
 		gui.LightInfluence = 0
+		gui.ClipsDescendants = false
 		gui.Adornee = part
 		gui.Parent = part
 		local label = Instance.new("ImageLabel")
-		label.Size = UDim2.fromScale(1, 1)
+		label.Position = UDim2.fromOffset(-pad, -pad)
+		label.Size = UDim2.new(1, 2 * pad, 1, 2 * pad)
 		label.BackgroundTransparency = 1
 		label.ImageContent = Content.fromObject(image)
 		label.Parent = gui
@@ -240,12 +255,13 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			scale = scale,
 			iw = iw,
 			ih = ih,
+			pad = pad,
 			image = image,
 			part = part,
 			label = label,
 			open = open or CLOSED,
 		}
-		paint(tile, 0, 0, iw, ih)
+		paint(tile, -pad, -pad, iw + pad, ih + pad)
 		if detail then
 			label.ImageTransparency = 1
 			TweenService:Create(label, TweenInfo.new(FADE_SECONDS), { ImageTransparency = 0 }):Play()
@@ -271,7 +287,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				math.min(chunk, width - x0),
 				math.min(chunk, height - y0),
 				OVERVIEW_SCALE,
-				-OVERVIEW_DROP * spp
+					-- Checkerboard heights: where aprons overlap, the raised chunk always draws on top,
+					-- instead of two coplanar strips flickering against each other.
+				-(OVERVIEW_DROP - ((x0 // chunk + y0 // chunk) % 2) * OVERVIEW_STAGGER) * spp
 			)
 			if not tile then
 				for _, t in overview do
@@ -365,7 +383,8 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 					math.min(TILE, width - x0),
 					math.min(TILE, height - y0),
 					1,
-					DETAIL_Y,
+					-- Checkerboard heights, as for the overview chunks.
+					DETAIL_Y + ((c + r) % 2) * DETAIL_STAGGER,
 					openSides(key)
 				)
 				if tile then
@@ -387,17 +406,18 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				then
 					tile.open = open
 					local f = math.min(FEATHER, tile.iw, tile.ih)
+					local p, w, h = tile.pad, tile.iw, tile.ih
 					if open.left ~= old.left then
-						paint(tile, 0, 0, f, tile.ih)
+						paint(tile, -p, -p, f, h + p)
 					end
 					if open.right ~= old.right then
-						paint(tile, tile.iw - f, 0, tile.iw, tile.ih)
+						paint(tile, w - f, -p, w + p, h + p)
 					end
 					if open.top ~= old.top then
-						paint(tile, 0, 0, tile.iw, f)
+						paint(tile, -p, -p, w + p, f)
 					end
 					if open.bottom ~= old.bottom then
-						paint(tile, 0, tile.ih - f, tile.iw, tile.ih)
+						paint(tile, -p, h - f, w + p, h + p)
 					end
 				end
 			end
@@ -406,11 +426,11 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 
 	-- Repaint the part of `tile` covering map pixels [x0, x1) x [y0, y1).
 	local function repaint(tile: Tile, x0: number, y0: number, x1: number, y1: number)
-		local s = tile.scale
-		local i0 = math.max(0, (x0 - tile.x0) // s)
-		local j0 = math.max(0, (y0 - tile.y0) // s)
-		local i1 = math.min(tile.iw, math.ceil((x1 - tile.x0) / s))
-		local j1 = math.min(tile.ih, math.ceil((y1 - tile.y0) / s))
+		local s, pad = tile.scale, tile.pad
+		local i0 = math.max(-pad, (x0 - tile.x0) // s)
+		local j0 = math.max(-pad, (y0 - tile.y0) // s)
+		local i1 = math.min(tile.iw + pad, math.ceil((x1 - tile.x0) / s))
+		local j1 = math.min(tile.ih + pad, math.ceil((y1 - tile.y0) / s))
 		if i1 > i0 and j1 > j0 then
 			paint(tile, i0, j0, i1, j1)
 		end
