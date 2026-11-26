@@ -15,7 +15,7 @@ Why:
 - Uploading content we do not have rights to risks takedowns of the assets or the game, and moderation action on the account.
 
 ### Using the MD permission
-**Status: confirmed** (2026-11-26, Tahsien). The Millennium Dawn team has given permission to use their assets; the team does not need it in writing.
+**Status: confirmed** (2026-11-26, Tahsien). The Millennium Dawn team has given permission to use their assets; we decided no written copy is needed.
 
 1. Use files that are MD's own work. Files that are edits of Paradox assets are still Paradox's (see above).
 2. Credit the MD team in-game and in the game description.
