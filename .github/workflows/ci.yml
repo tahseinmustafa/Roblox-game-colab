@@ -16,6 +16,10 @@ jobs:
         run: |
           curl -sSfL --retry 5 --retry-all-errors https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+        env:
+          # The install script calls the GitHub API; authenticated calls avoid the shared
+          # runner rate limit, the likely cause of "Failed to find asset" failures.
+          GITHUB_PAT: ${{ github.token }}
 
       - name: Install tools from rokit.toml
         run: rokit install --no-trust-check
