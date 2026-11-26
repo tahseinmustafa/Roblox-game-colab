@@ -51,7 +51,7 @@ function InfoPanel.new(
 	frame.Name = "ProvinceInfo"
 	frame.AnchorPoint = Vector2.new(0, 1)
 	frame.Position = UDim2.new(0, 12, 1, -12)
-	frame.Size = UDim2.new(0, 280, 0, 0)
+	frame.Size = UDim2.fromOffset(280, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.BackgroundColor3 = Color3.fromRGB(38, 34, 30)
 	frame.BackgroundTransparency = 0.1
@@ -70,7 +70,7 @@ function InfoPanel.new(
 	local content = Instance.new("Frame")
 	content.Name = "Content"
 	content.BackgroundTransparency = 1
-	content.Size = UDim2.new(1, 0, 0, 0)
+	content.Size = UDim2.fromScale(1, 0)
 	content.AutomaticSize = Enum.AutomaticSize.Y
 	content.Parent = frame
 	local layout = Instance.new("UIListLayout")
