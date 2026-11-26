@@ -132,7 +132,7 @@ return {
 	{
 		tag = "CHI",
 		name = "China",
-		color = { 196, 164, 74 },
+		color = { 84, 140, 132 },
 		capital = 1373,
 	},
 	{

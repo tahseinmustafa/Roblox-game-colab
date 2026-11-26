@@ -77,7 +77,7 @@ function BattleMarkers.new(ctx: MapContext.MapContext, counters: UnitCounters.Un
 	gui.Name = "BattleMarkers"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = false -- same space as WorldToScreenPoint
-	gui.DisplayOrder = -2 -- under the counters
+	gui.DisplayOrder = -1 -- above the counters (-2), below the match UI (playtest H9)
 	gui.Parent = counters.gui.Parent
 
 	local centers: { Vector3 } = {}

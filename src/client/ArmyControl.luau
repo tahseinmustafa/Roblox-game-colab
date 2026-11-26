@@ -103,6 +103,9 @@ function ArmyControl.new(
 			hint.Text = notice
 		elseif self.nation == 0 then
 			hint.Text = "Spectating: every nation is taken"
+		elseif n == 0 and player:GetAttribute("AIAssist") == true then
+			hint.Text =
+				`Playing {index.nations[self.nation].name}. The AI commands your army until your first order.`
 		elseif n == 0 then
 			hint.Text = `Playing {index.nations[self.nation].name}. Tap one of your counters to select it.`
 		elseif self.mode == "front" then
@@ -305,6 +308,7 @@ function ArmyControl.new(
 		setSelected({}, false)
 	end
 	player:GetAttributeChangedSignal("Nation"):Connect(readNation)
+	player:GetAttributeChangedSignal("AIAssist"):Connect(refreshHint)
 	readNation()
 
 	local control = self :: any

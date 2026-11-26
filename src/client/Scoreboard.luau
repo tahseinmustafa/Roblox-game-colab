@@ -29,6 +29,7 @@ export type Scoreboard = {
 local Scoreboard = {}
 
 local PAPER = Color3.fromRGB(235, 228, 210)
+local TOP_ROWS = 8 -- leaders shown; your nation is added below them if it isn't among them
 local PANEL = Color3.fromRGB(38, 34, 30)
 
 local function text(parent: Instance, order: number, size: number, bold: boolean?): TextLabel
@@ -71,11 +72,19 @@ function Scoreboard.new(gui: ScreenGui, index: Scenario.Index, myNation: () -> n
 
 	local title = text(frame, 0, 14, true)
 	title.Text = "Victory points"
+	-- Click the title to fold the list away (it covers the map on small screens).
+	local folded = false
+	local titleButton = Instance.new("TextButton")
+	titleButton.BackgroundTransparency = 1
+	titleButton.Text = ""
+	titleButton.Size = UDim2.fromScale(1, 1)
+	titleButton.Parent = title
+	local shown = math.min(#index.nations, TOP_ROWS + 1)
 	local rows: { TextLabel } = {}
-	for i = 1, #index.nations do
+	for i = 1, shown do
 		rows[i] = text(frame, i, 14)
 	end
-	local footer = text(frame, #index.nations + 1, 12)
+	local footer = text(frame, shown + 1, 12)
 	footer.TextColor3 = Color3.fromRGB(190, 182, 165)
 
 	local banner = Instance.new("TextLabel")
@@ -114,13 +123,28 @@ function Scoreboard.new(gui: ScreenGui, index: Scenario.Index, myNation: () -> n
 			return a < b
 		end)
 		local me = myNation()
+		local list = {}
 		for i, nation in order do
+			if i <= TOP_ROWS or #order <= TOP_ROWS + 1 then
+				table.insert(list, { rank = i, nation = nation })
+			elseif nation == me then
+				table.insert(list, { rank = i, nation = nation })
+			end
+		end
+		for i, row in rows do
+			row.Visible = not folded and list[i] ~= nil
+		end
+		footer.Visible = not folded
+		title.Text = if folded then "Victory points  (show)" else "Victory points"
+		for i, entry in list do
+			local nation = entry.nation
 			local n = index.nations[nation]
 			local c = n.color
 			local swatch = string.format("#%02X%02X%02X", c[1], c[2], c[3])
 			local name = if nation == me then `<b>{n.name} (you)</b>` else n.name
 			local status = if info.capitulated[nation] then "  surrendered" else ""
-			rows[i].Text = `<font color="{swatch}">■</font> {name}  <b>{math.floor(
+			local rank = if entry.rank > TOP_ROWS then `{entry.rank}. ` else ""
+			rows[i].Text = `{rank}<font color="{swatch}">■</font> {name}  <b>{math.floor(
 				(info.scores[nation] or 0) + 0.5
 			)}</b>{status}`
 		end
@@ -139,6 +163,13 @@ function Scoreboard.new(gui: ScreenGui, index: Scenario.Index, myNation: () -> n
 			banner.Visible = false
 		end
 	end
+
+	titleButton.Activated:Connect(function()
+		folded = not folded
+		if self.info then
+			render(self.info)
+		end
+	end)
 
 	remotes.MatchInfo.OnClientEvent:Connect(function(info: MatchInfo)
 		self.info = info

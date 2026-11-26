@@ -15,6 +15,7 @@ local UnitCodec = require(Shared.Net.UnitCodec)
 local CounterStyles = require(script.Parent.CounterStyles)
 local MapContext = require(script.Parent.MapContext)
 local UnitClient = require(script.Parent.Parent.UnitClient)
+local MapStyle = require(Shared.Map.MapStyle)
 
 export type Group = {
 	key: string,
@@ -54,6 +55,7 @@ local UnitCounters = {}
 local WIDTH, HEIGHT = 50, 40
 local STACK_GAP = 6
 local SMOOTHING = 12 -- per second; higher follows the server faster
+local COUNTER_TINT = 0.8 -- nation color share; the rest is the map's plains color
 local CLUSTER_PIXELS = 64 -- counters of one nation closer than this on screen merge when zoomed out
 
 local PAPER = Color3.fromRGB(235, 228, 210)
@@ -166,7 +168,7 @@ function UnitCounters.new(
 	gui.Name = "UnitCounters"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = false -- same space as InputObject.Position and WorldToScreenPoint
-	gui.DisplayOrder = -1 -- below the match UI
+	gui.DisplayOrder = -2 -- below battle markers and the match UI
 	gui.Parent = parent
 
 	local templateIds = UnitCodec.templateIds(templates)
@@ -178,7 +180,9 @@ function UnitCounters.new(
 	local index = ctx.index
 	local nationColors: { Color3 } = {}
 	for i, n in index.nations do
-		nationColors[i] = MapContext.color3(n.color)
+		-- Same warm tint as the country wash on the map, so a counter reads as its land's color
+		-- (playtest #32: Germany's grey counters looked blue on grey-beige land).
+		nationColors[i] = MapContext.color3(MapStyle.lerp(MapStyle.TERRAIN.plains, n.color, COUNTER_TINT))
 	end
 	local centers: { Vector3 } = {}
 	for id, p in index.map.provinces do

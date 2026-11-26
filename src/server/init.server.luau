@@ -166,15 +166,25 @@ Avatars.start(remotes.Avatar, {
 	end,
 })
 
+-- AI assist: the AI keeps commanding a player's army until their first order, so a new or idle
+-- player fights like an AI nation instead of collapsing in days (playtest #32, round 2).
+local aiAssist: { [number]: boolean } = {}
+local function endAssist(player: Player, nation: number)
+	if aiAssist[nation] then
+		aiAssist[nation] = nil
+		player:SetAttribute("AIAssist", false)
+	end
+end
+
 -- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
 local function seat(player: Player)
 	local nation = Setup.seat(world, seats, player)
 	player:SetAttribute("Nation", nation or 0)
 	if nation then
 		print(`[server] {player.Name} plays {index.nations[nation].name}`)
-		-- Start on a hold-front plan so an idle player still defends (playtest #32).
 		if #Armies.ofNation(armies, nation) == 0 then
-			Setup.defaultFront(world, armies, nation)
+			aiAssist[nation] = true
+			player:SetAttribute("AIAssist", true)
 		end
 		sendFocus(player)
 	end
@@ -229,6 +239,7 @@ remotes.OrderMove.OnServerEvent:Connect(function(player: Player, ids: unknown, t
 		return
 	end
 	lastOrder[player] = now
+	endAssist(player, nation)
 	Orders.move(world, nation, ids, target, armies)
 end)
 
@@ -243,6 +254,7 @@ remotes.OrderArmy.OnServerEvent:Connect(
 			return
 		end
 		lastOrder[player] = now
+		endAssist(player, nation)
 		Orders.army(world, armies, nation, ids, kind, province)
 	end
 )
@@ -276,6 +288,7 @@ Players.PlayerRemoving:Connect(function(player)
 	lastFocusOrder[player] = nil
 	local nation = seats.byPlayer[player]
 	if nation then
+		aiAssist[nation] = nil
 		-- The AI takes over: drop the player's battle plans so SimpleAI has free hands.
 		for _, army in Armies.ofNation(armies, nation) do
 			Armies.release(armies, table.clone(army.divisions))
@@ -296,7 +309,7 @@ local function simulate(seconds: number)
 		pendingHours -= 1
 		if world.hour % Config.Match.AIThinkHours == 0 then
 			for nation = 1, #index.nations do
-				if seats.byNation[nation] == nil then
+				if seats.byNation[nation] == nil or aiAssist[nation] then
 					SimpleAI.think(world, nation)
 				end
 			end

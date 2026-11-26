@@ -51,7 +51,7 @@ Each check says what to do, what should happen, and what counts as a fail. Write
 ### B. Units (Phase 2, #29)
 | # | Do | Expect | Fail if |
 |---|---|---|---|
-| B1 | Press Play | Top-left shows a date (starts 1 Sep 1939) that advances about 1 day every 3 seconds. The hint at the bottom centre says which nation you play. Unit counters (coloured boxes with a symbol, two bars) sit on provinces | No counters, date not moving, or counters not over provinces |
+| B1 | Press Play | Top-left shows a date (starts 1 Sep 1939) that advances about 1 day every 3 seconds. The hint at the bottom centre says which nation you play and that the AI commands your army until your first order. Unit counters (coloured boxes with a symbol, two bars, tinted like their country on the map) sit on provinces | No counters, date not moving, or counters not over provinces |
 | B2 | Pan and zoom | Counters stay on their provinces | Counters drift away from the map or sit offset by a fixed amount |
 | B3 | Wait 1 to 2 minutes | AI nations move units; battles show a red pulsing border on counters; land changes colour when taken | Nothing moves after 2 minutes |
 | B4 | Click one of your counters | Yellow outline, message "1 division selected" at the bottom and buttons Move / Hold front / Attack / Add units / Clear above it | Can select another nation's counter, or nothing happens |
@@ -59,7 +59,7 @@ Each check says what to do, what should happen, and what counts as a fail. Write
 | B6 | Drag one of your counters onto a province and let go | Same as B5 | The map pans instead, or nothing happens |
 | B7 | Repeat B4 to B6 in **Device** phone mode (touch) | Same results | Taps do nothing or drag pans the map |
 | B8 | **Symbols** button in the top-right toolbar | Counters switch between NATO symbols and text labels (INF, MOT, TANK...). Bars and counts stay the same | Counters disappear or info changes |
-| B9 | Narrow the window (or use a phone device) | The bottom hint and the order buttons do not overlap the toolbar, scores or province panel | Text sits under buttons |
+| B9 | Narrow the window to about 640 wide (or use a phone device) | Toolbar buttons wrap onto a second row instead of running off the left edge or covering the date; the bottom hint and order buttons do not overlap anything | Buttons cut off or covering the date |
 
 ### C. Two players (Phase 2, #29)
 Start with 2 players (section 3).
@@ -77,7 +77,7 @@ Start with 2 players (section 3).
 | D3 | Wait until the target is taken | The arrow disappears and the red front line moves forward | Arrow stays after the target is taken |
 | D4 | In 2-player mode, compare windows | Only the player who made the plan sees its line and arrow | The other player sees your plans |
 | D5 | Select units, press **Attack**, click your own land, then the sea, then a neutral nation | Each time the bottom hint explains why (own land / sea / not at war) for a few seconds | Nothing happens and no message |
-| D6 | Play solo and do nothing for 2 minutes at 1x | Your units start on a "hold front" plan (red line on your enemy border) and defend; your nation is still standing after day 10 | Your nation collapses in the first days while you are idle |
+| D6 | Play solo and do nothing for 2 minutes at 1x | The hint says the AI commands your army; your units move and fight like the AI nations; your nation lasts about as long as the others. Then give one order: the hint changes and the AI stops moving your units | Your nation collapses in the first days, or the AI keeps moving units after your order |
 
 ### F. Scoreboard, speed and winning (#27)
 | # | Do | Expect | Fail if |
@@ -109,11 +109,11 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H2 | Look at Europe and the rest of the world | Recognisable coastlines; Germany grey, Britain red, France blue, Soviet Union dark red; provinces smaller in Europe | Map mirrored, rotated, or nations on the wrong continents |
 | H3 | Zoom in (map view) and pan around slowly | The area under the camera sharpens within a second, fading in. You should **not** see square tiles: no straight lines, colour jumps or steps where sharp meets soft | Visible squares, straight seams, or holes |
 | H4 | Zoom all the way out | You see about a third of the world; the map is a bit softer but complete | Camera can't zoom out past Europe, or parts of the map are missing |
-| H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner | Wrong owner, or the outline is on a different province |
+| H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner. The score list shows only the top 8 plus you; click its title to fold it; the province panel is on top if they meet | Wrong owner, the panel hidden behind the score list, or a 128-row list |
 | H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
 | H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
-| H8 | Wait 2 minutes | Germany attacks Poland; Japan fights China; counters move | Nothing moves |
-| H9 | Zoomed out, watch the German-Polish border | Crossed swords with a pulsing red ring between attacking and defending counters at each battle | No marker, or markers where nothing fights |
+| H8 | Wait 2 minutes without giving orders | The AI commands your Germany until your first order; Germany and Poland fight, Japan fights China; counters move. China is teal, easy to tell from Japan | Nothing moves |
+| H9 | Zoomed out, watch the German-Polish border | Crossed swords with a pulsing red ring at each battle, drawn above the counters | No marker, markers hidden under counters, or markers where nothing fights |
 | H10 | Zoom in on a battle until the camera is low (tactical), or Walk there | The swords go away; each division is a small squad matching its type (riflemen, tanks, trucks, guns) facing the enemy, firing: flashes, tracers, shell bursts, smoke | Squads don't face each other, nothing fires, or FPS drops below 30 |
 | H11 | Look at a squad from the side | It stands on the map surface (not floating or sunk) and is about avatar height | Floating, buried, or giant |
 | H12 | Zoom all the way out over Europe | Counters of one nation that are close together merge into one counter with the total division count (for example 24). No pile of overlapping counters | Counters overlap in a heap, or a cluster shows the wrong count |

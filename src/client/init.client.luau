@@ -227,6 +227,7 @@ local function updateBattleViews()
 	models:setZoomVisible(ground.mode == "map" and camera.zoomLevel == "tactical")
 	battleMarkers:setVisible(not close)
 	counters:setClustering(not close)
+	outline:setGround(ground.mode == "ground")
 end
 camera.zoomLevelChanged:connect(updateBattleViews)
 ground.modeChanged:connect(updateBattleViews)
@@ -268,12 +269,16 @@ local toolbar = Instance.new("Frame")
 toolbar.Name = "Toolbar"
 toolbar.AnchorPoint = Vector2.new(1, 0)
 toolbar.Position = UDim2.new(1, -12, 0, 8)
-toolbar.Size = UDim2.fromOffset(0, 40)
-toolbar.AutomaticSize = Enum.AutomaticSize.X
+-- Leave the top-left corner to the date and scores; buttons wrap onto a second row on narrow
+-- screens instead of running off the left edge (playtest B9).
+toolbar.Size = UDim2.new(1, -260, 0, 40)
+toolbar.AutomaticSize = Enum.AutomaticSize.Y
 toolbar.BackgroundTransparency = 1
 toolbar.Parent = gui
 local toolbarLayout = Instance.new("UIListLayout")
 toolbarLayout.FillDirection = Enum.FillDirection.Horizontal
+toolbarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+toolbarLayout.Wraps = true
 toolbarLayout.Padding = UDim.new(0, 6)
 toolbarLayout.Parent = toolbar
 

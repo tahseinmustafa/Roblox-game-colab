@@ -98,7 +98,7 @@ NATIONS = {
     "SOV": ("Soviet Union", (122, 34, 40), True, "Moscow"),
     "JAP": ("Japan", (226, 206, 160), True, "Tokyo"),
     "USA": ("United States", (72, 122, 150), True, "Washington, D.C."),
-    "CHI": ("China", (196, 164, 74), True, "Chongqing"),
+    "CHI": ("China", (84, 140, 132), True, "Chongqing"),  # teal: apart from Japan, Manchukuo, Mongolia
     "POL": ("Poland", (196, 96, 120), False, "Warsaw"),
     "RAJ": ("British Raj", (204, 120, 84), False, "New Delhi"),
     "CAN": ("Canada", (186, 90, 70), False, "Ottawa"),

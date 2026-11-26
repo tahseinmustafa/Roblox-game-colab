@@ -52,6 +52,7 @@ function InfoPanel.new(
 	frame.AnchorPoint = Vector2.new(0, 1)
 	frame.Position = UDim2.new(0, 12, 1, -12)
 	frame.Size = UDim2.fromOffset(280, 0)
+	frame.ZIndex = 3 -- above the scoreboard if they meet on a small screen
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.BackgroundColor3 = Color3.fromRGB(38, 34, 30)
 	frame.BackgroundTransparency = 0.1
