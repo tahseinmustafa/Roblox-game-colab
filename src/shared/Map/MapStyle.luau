@@ -21,16 +21,16 @@ local TERRAIN: { [string]: Rgb } = {
 	desert = { 220, 204, 160 },
 }
 MapStyle.TERRAIN = TERRAIN
-MapStyle.SEA = { 84, 104, 118 } :: Rgb
+MapStyle.SEA = { 46, 64, 80 } :: Rgb
 MapStyle.WASH = 0.55 -- how strongly the country color covers the terrain
 MapStyle.DESATURATE = 0.15
 
 -- Line widths are in map pixels; renderers scale them by studs per pixel.
 local BORDERS: { [BorderKind]: BorderStyle } = {
 	nation = { color = { 52, 34, 30 }, width = 2.0 },
-	coast = { color = { 40, 46, 52 }, width = 1.4 },
+	coast = { color = { 28, 32, 36 }, width = 1.4 },
 	province = { color = { 96, 88, 76 }, width = 0.6 },
-	sea = { color = { 112, 132, 144 }, width = 0.5 },
+	sea = { color = { 76, 96, 112 }, width = 0.5 },
 }
 MapStyle.BORDERS = BORDERS
 MapStyle.SELECTED = { 255, 236, 150 } :: Rgb
