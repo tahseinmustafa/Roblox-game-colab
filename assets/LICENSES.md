@@ -1,6 +1,7 @@
-# Asset licenses and permissions
+# Asset licenses and credits
 
-Add a row before uploading any asset that we did not make ourselves.
+Add a row when uploading any asset that we did not make ourselves.
 
-| Asset / folder | Source | Permission from | Written proof (link) | Commercial use OK? | Date |
-|---|---|---|---|---|---|
+| Asset / folder | Source | Permission from | Notes | Date |
+|---|---|---|---|---|
+| Millennium Dawn assets (MD's own work) | Millennium Dawn mod | MD team (confirmed by Tahsien) | Credit in-game and in description | 2026-11-26 |

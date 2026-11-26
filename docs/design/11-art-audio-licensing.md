@@ -15,14 +15,13 @@ Why:
 - Uploading content we do not have rights to risks takedowns of the assets or the game, and moderation action on the account.
 
 ### Using the MD permission
-> **Open question:** which MD files exactly are covered, and is the permission in writing?
+**Status: confirmed** (2026-11-26, Tahsien). The Millennium Dawn team has given permission to use their assets; the team does not need it in writing.
 
-1. Get it in writing (Discord message or email is better than nothing), naming exactly which files or asset folders are covered and that commercial use on Roblox is allowed, since the game will sell items.
-2. Ask the MD team to confirm those files are 100% their original work, not derived from Paradox files.
-3. Credit them in-game and in the game description.
-4. Note: MD is a modern-day mod. Its models (modern tanks, jets) may not fit a WW2 launch, so check how much is actually useful. They fit the Modern era pack ([01](01-overview-and-eras.md#era-scope-and-release-order)).
+1. Use files that are MD's own work. Files that are edits of Paradox assets are still Paradox's (see above).
+2. Credit the MD team in-game and in the game description.
+3. MD is a modern-day mod. Its models (modern tanks, jets) fit the Modern era pack more than a WW2 launch ([01](01-overview-and-eras.md#era-scope-and-release-order)).
 
-Record every permission in `assets/LICENSES.md` (who, what files, date, link to the written permission) before an asset is uploaded.
+Log each MD asset we upload in `assets/LICENSES.md` so credits stay complete.
 
 ### Original or licensed alternatives
 - Commission or build low-poly WW2 models (Blender) in our own style. This also makes the game look like its own thing.

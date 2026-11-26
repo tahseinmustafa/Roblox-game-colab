@@ -38,10 +38,11 @@ Marked in the section docs with **Open question**. Summary:
 - **Game name:** "Roblox Game" for now. Candidates in [01](01-overview-and-eras.md#name-ideas).
 - **Second era:** WW1 or Modern?
 - **Generals' names:** real historical or fictional? See [06](06-generals.md).
-- **Millennium Dawn permission:** which files exactly, and is it in writing? See [11](11-art-audio-licensing.md).
 - **Server size:** 8, 12 or 16 players? See [09](09-multiplayer.md).
 
 ## Decisions log
 | Date | Decision | Who |
 |---|---|---|
 | 2026-11-26 | Repo created (private), design plan converted into these docs | Tahsien |
+| 2026-11-26 | Millennium Dawn asset permission confirmed; no written copy needed | Tahsien |
+| 2026-11-26 | Roblox owner account set up and verified | Tahsien |
