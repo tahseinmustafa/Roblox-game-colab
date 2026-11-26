@@ -133,7 +133,7 @@ Works on any scenario. Focus times are real minutes (the root focus takes 1 minu
 | I5 | Wait for the focus to finish | A "Focus complete" note shows at the top for a few seconds; the card turns green; the next focuses become startable | No note, or the card stays "In progress" |
 | I6 | Start a focus, wait about 30 s, Cancel, Start it again | It resumes at about half the progress you had | Starts from zero, or from full progress |
 | I7 | Find a choice pair (a card that says "Locks: ..." in its details), take one side | The other side shows "Locked" | Both can still be started |
-| I8 | Germany on the world map: take a focus that gives free armor or motorized divisions | New divisions appear at Berlin when it finishes. Output shows `completed <name> (N effects applied, M not in this build)` | No new divisions |
+| I8 | France on the world map, France tab: take National Defense Budget, Mobile Reserve Doctrine, then Armored Divisions (about 7 minutes) | When Armored Divisions finishes, new armored divisions appear at Paris. Output shows `completed Armored Divisions (N effects applied, M not in this build)`. To get France, join with a second player, or set `seatOrder` in `data/ww2/world/init.luau` to start with "FRA" | No new divisions |
 | I9 | Click Symbols to change the counter style, Stop, Play again | The style you picked is back | It resets to NATO |
 | I10 | Two players on two nations | Each sees only their own nation's focuses and progress | One player sees the other's focus |
 
