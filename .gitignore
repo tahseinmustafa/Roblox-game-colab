@@ -1,0 +1,19 @@
+# Roblox place/model binaries (keep out of git; share separately)
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.lock
+# Large assets
+assets/**/*.fbx
+assets/**/*.obj
+assets/**/*.dds
+assets/**/*.png
+assets/**/*.wav
+assets/**/*.ogg
+assets/**/*.mp3
+!assets/README.md
+# Tooling
+sourcemap.json
+.DS_Store
+Thumbs.db

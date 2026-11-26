@@ -1,0 +1,21 @@
+name: Idea
+description: Suggest a game idea or feature
+labels: ["idea"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Map, Combat, Naval, Units, Generals, Research, UI, Audio, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is the idea?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it make the game better?
