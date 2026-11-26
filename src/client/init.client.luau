@@ -186,6 +186,11 @@ end)
 scoreboard.changed:connect(function(info: Scoreboard.MatchInfo)
 	army:setWars(info.wars or {})
 end)
+remotes.Notice.OnClientEvent:Connect(function(message: unknown)
+	if typeof(message) == "string" then
+		army:notify(message)
+	end
+end)
 
 -- Game date from the scenario start date and the server's game hour.
 local year, month, day = string.match(scenario.startDate, "^(%d+)-(%d+)-(%d+)$")

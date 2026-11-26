@@ -29,6 +29,8 @@ export type ArmyControl = {
 	clear: (self: ArmyControl) -> (),
 	-- Wars as nation pairs, from the match info, so bad Hold front / Attack taps get feedback.
 	setWars: (self: ArmyControl, wars: { { number } }) -> (),
+	-- Show a short message in the hint for a few seconds (e.g. the server's Notice).
+	notify: (self: ArmyControl, message: string) -> (),
 }
 
 local ArmyControl = {}
@@ -344,6 +346,9 @@ function ArmyControl.new(
 	end
 	function control.clear(_: ArmyControl)
 		setSelected({}, false)
+	end
+	function control.notify(_: ArmyControl, message: string)
+		tell(message)
 	end
 	function control.setWars(_: ArmyControl, wars: { { number } })
 		lastWars = wars

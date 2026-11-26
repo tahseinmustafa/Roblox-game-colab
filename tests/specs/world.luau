@@ -40,4 +40,24 @@ return function(t, loader)
 		t.eq(Setup.seat(world, seats, "first"), n.GER, "first player plays Germany")
 		t.eq(Setup.seat(world, seats, "second"), n.ENG, "second player plays Britain")
 	end)
+	t.test("world map: majors start with their scenario armies, at home", function()
+		local state = ProvinceState.new(index.startOwners, #index.nations)
+		local world = World.new(index, ww2, state)
+		Setup.startingArmies(world, 2, scenario.startingDivisions)
+		local count, far = {}, {}
+		for _, d in world.divisions do
+			count[d.nation] = (count[d.nation] or 0) + 1
+			local capital = index.map.provinces[index.nations[d.nation].capital].center
+			local c = index.map.provinces[d.location].center
+			if math.abs(c[1] - capital[1]) + math.abs(c[2] - capital[2]) > 400 then
+				far[d.nation] = (far[d.nation] or 0) + 1
+			end
+		end
+		for tag, n in scenario.startingDivisions do
+			local nation = index.nationIndexByTag[tag]
+			t.eq(count[nation], n, `{tag} division count`)
+		end
+		-- France's army starts in Europe, not spread over its colonies.
+		t.eq(far[index.nationIndexByTag.FRA] or 0, 0, "French divisions far from Paris")
+	end)
 end

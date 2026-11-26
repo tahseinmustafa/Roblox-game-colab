@@ -12,7 +12,7 @@ Everything below runs from the branch of PR #21 (`claude/project-thread-ez4k8t`)
    - Windows, in PowerShell: `Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression`
    - macOS or Linux, in a terminal: `curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash`
    - Close and reopen the terminal afterwards.
-3. **Install the project tools.** In a terminal inside the repo folder: `rokit install`. If it asks to trust tools, answer yes.
+3. **Install the project tools.** In a terminal inside the repo folder: `rokit install`. If it asks to trust tools, answer yes. If it stops with "has not been marked as trusted", run `rokit trust JohnnyMorganz/luau-lsp` (or the tool it names) and run `rokit install` again.
 4. **Install the Rojo plugin for Studio:** run `rojo plugin install` (or get "Rojo" from the Creator Store inside Studio). Restart Studio if it was open.
 
 ## 2. Load the game into Studio (every session)
@@ -23,6 +23,8 @@ Everything below runs from the branch of PR #21 (`claude/project-thread-ez4k8t`)
 4. Code changes on disk sync into Studio automatically while connected. After pulling new commits, just press Play again.
 
 If Connect fails, check that `rojo serve` is still running and that the address in the plugin is `localhost` and port `34872`.
+
+**Published places** (needed for saved settings, I9): in Game Settings > Security turn on **Allow Mesh / Image APIs** as well as **Enable Studio Access to API Services**. Without the first, the map images can't be written; the game warns `[map] EditableImage not writable` and falls back to the meshes renderer (slow on the world map).
 
 ## 3. How to run a test
 
@@ -112,12 +114,12 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner. The score list shows only the top 8 plus you; click its title to fold it; the province panel is on top if they meet | Wrong owner, the panel hidden behind the score list, or a 128-row list |
 | H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
 | H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
-| H8 | Wait 2 minutes without giving orders | The AI commands your Germany until your first order; Germany and Poland fight, Japan fights China; counters move. China is teal, easy to tell from Japan | Nothing moves |
+| H8 | Wait 2 minutes without giving orders | The AI commands your Germany until your first order. Germany (50 divisions at the start) pushes into Poland and holds its western border; Japan fights China; counters move. China is teal | Nothing moves, or Germany surrenders within the first two weeks |
 | H9 | Zoomed out, watch the German-Polish border | Crossed swords with a pulsing red ring at each battle, drawn above the counters | No marker, markers hidden under counters, or markers where nothing fights |
 | H10 | Zoom in on a battle until the camera is low (tactical), or Walk there | The swords go away; each division is a small squad matching its type (riflemen, tanks, trucks, guns) facing the enemy, firing: flashes, tracers, shell bursts, smoke | Squads don't face each other, nothing fires, or FPS drops below 30 |
 | H11 | Look at a squad from the side | It stands on the map surface (not floating or sunk) and is about avatar height | Floating, buried, or giant |
 | H12 | Zoom all the way out over Europe | Counters of one nation that are close together merge into one counter with the total division count (for example 24). No pile of overlapping counters | Counters overlap in a heap, or a cluster shows the wrong count |
-| H13 | Click one of your cluster counters, then click a province (or drag the cluster onto it) | Every division in the cluster is selected (the hint shows the count) and they all move | Only one group moves |
+| H13 | Click one of your cluster counters, then click a province (or drag the cluster onto it), from the fully zoomed-out view | Every division in the cluster is selected (the hint shows the count) and they all move. If the province can't be reached (units only cross your land and enemy land), the hint says "No route there" | Only one group moves, or nothing happens with no message |
 | H14 | Zoom in until the camera is low (tactical) | Clusters split back into one counter per group | Clusters stay merged up close |
 | H15 | While zoomed out (flat), pan and zoom a bit | The flat map moves exactly with the counters; nothing slides or jumps, no gaps between map pieces, north stays up | Counters drift off their provinces, seams, or the map shows rotated or mirrored |
 | H16 | Zoom out with a Hold front or Attack plan active | The red front line and amber arrow stay visible on the flat map | Plans disappear when zoomed out |
@@ -139,6 +141,8 @@ Works on any scenario. Focus times are real minutes (the root focus takes 1 minu
 | I8 | France on the world map, France tab: take National Defense Budget, Mobile Reserve Doctrine, then Armored Divisions (about 7 minutes) | When Armored Divisions finishes, new armored divisions appear at Paris. Output shows `completed Armored Divisions (N effects applied, M not in this build)`. To get France, join with a second player, or set `seatOrder` in `data/ww2/world/init.luau` to start with "FRA" | No new divisions |
 | I9 | Click Symbols to change the counter style, Stop, Play again | The style you picked is back | It resets to NATO |
 | I10 | Two players on two nations | Each sees only their own nation's focuses and progress | One player sees the other's focus |
+| I11 | Join a nation the AI had already started a focus for | No focus is running when you join; if you start the one the AI picked, its progress is kept | A focus you didn't pick is running |
+| I12 | (World map) let your nation surrender, then try an order and a focus | The hint says your nation has surrendered | Orders silently do nothing |
 
 For I9 in Studio: Home > Game Settings > Security > turn on "Enable Studio Access to API Services" (the game must be published once). Without it, Output warns `[settings] ...` once and the style lasts only that session.
 

@@ -9,9 +9,16 @@ local Setup = {}
 
 -- One division per `provincesPerDivision` land provinces a nation controls, cycling through the
 -- era's starting army. The capital and the provinces nearest the enemy fill first.
-function Setup.startingArmies(world: World.World, provincesPerDivision: number?)
+-- `counts` (scenario.startingDivisions, by tag) sets the number for some nations instead; those
+-- fill the provinces nearest their capital, so an empire's army starts at home, not in colonies.
+function Setup.startingArmies(
+	world: World.World,
+	provincesPerDivision: number?,
+	counts: { [string]: number }?
+)
 	local per = provincesPerDivision or 2
 	local index = world.index
+	local fixed = counts or {}
 	for nation, n in index.nations do
 		local provinces = {}
 		for id, p in index.map.provinces do
@@ -40,8 +47,37 @@ function Setup.startingArmies(world: World.World, provincesPerDivision: number?)
 			return a < b
 		end)
 		local army = world.era.startingArmy
-		for i = 1, math.floor(#provinces / per) do
-			World.spawn(world, nation, army[(i - 1) % #army + 1], provinces[i])
+		local count = fixed[n.tag]
+		if count and #provinces > 0 then
+			local capital = index.map.provinces[n.capital] or index.map.provinces[provinces[1]]
+			local cx, cy = capital.center[1], capital.center[2]
+			local function distance(id: number): number
+				local c = index.map.provinces[id].center
+				return (c[1] - cx) ^ 2 + (c[2] - cy) ^ 2
+			end
+			table.sort(provinces, function(a, b)
+				local da, db = distance(a), distance(b)
+				if da ~= db then
+					return da < db
+				end
+				return a < b
+			end)
+			-- Border provinces of that home area first, then the rest of it.
+			local home = { table.unpack(provinces, 1, math.min(#provinces, count)) }
+			table.sort(home, function(a, b)
+				local ba, bb = border(a), border(b)
+				if ba ~= bb then
+					return ba
+				end
+				return distance(a) < distance(b)
+			end)
+			for i = 1, count do
+				World.spawn(world, nation, army[(i - 1) % #army + 1], home[(i - 1) % #home + 1])
+			end
+		else
+			for i = 1, math.floor(#provinces / per) do
+				World.spawn(world, nation, army[(i - 1) % #army + 1], provinces[i])
+			end
 		end
 	end
 end

@@ -26,7 +26,7 @@ local state = ProvinceState.new(index.startOwners, #index.nations)
 local world = World.new(index, ww2, state)
 Setup.wars(world, scenario.wars)
 t0 = os.clock()
-Setup.startingArmies(world, Config.Match.ProvincesPerDivision)
+Setup.startingArmies(world, Config.Match.ProvincesPerDivision, scenario.startingDivisions)
 local tArmies = os.clock() - t0
 local units = UnitReplicator.new(world)
 

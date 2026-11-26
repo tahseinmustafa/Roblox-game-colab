@@ -22,6 +22,7 @@ local NAMES = {
 	"Focus", -- server -> one player: their nation's focus state (Focus.View), on change
 	"FocusOrder", -- client -> server: ("start", focusId) | ("cancel") | ("party", partyId)
 	"Settings", -- server -> one player: saved settings table; client -> server: (key, value)
+	"Notice", -- server -> one player: a short message for the order hint (why an order failed)
 }
 
 export type Remotes = {
@@ -39,6 +40,7 @@ export type Remotes = {
 	Focus: RemoteEvent,
 	FocusOrder: RemoteEvent,
 	Settings: RemoteEvent,
+	Notice: RemoteEvent,
 }
 
 local Remotes = {}

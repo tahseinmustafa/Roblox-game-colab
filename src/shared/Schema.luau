@@ -75,7 +75,10 @@ export type Scenario = {
 	nations: { NationDef },
 	map: MapDef,
 	wars: { { string } }?, -- nation tag pairs at war at the start date (Config.Match.StartWars if nil)
-	seatOrder: { string }?, -- nation tags players get first, in order (then majors, then minors)
+	seatOrder: { string }?,
+	-- Starting divisions by nation tag, instead of one per ProvincesPerDivision provinces. For nations
+	-- whose province count says little about their 1939 army (empires, small but armed states).
+	startingDivisions: { [string]: number }?, -- nation tags players get first, in order (then majors, then minors)
 }
 
 -- Land units (docs/design/03-land-combat.md). Stats are per brigade; divisions sum them.

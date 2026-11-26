@@ -37,7 +37,7 @@ local remotes = Remotes.get()
 -- Land simulation (issues #23 to #29).
 local world = World.new(index, eraPack, state)
 Setup.wars(world, scenario.wars or Config.Match.StartWars)
-Setup.startingArmies(world, Config.Match.ProvincesPerDivision)
+Setup.startingArmies(world, Config.Match.ProvincesPerDivision, scenario.startingDivisions)
 local units = UnitReplicator.new(world)
 local seats = Setup.newSeats(world, scenario.seatOrder)
 local armies = Armies.new()
@@ -45,6 +45,7 @@ local matchOver = false
 local result: World.MatchResult? = nil
 local speed = Config.Match.Speed
 local paused = false
+local SURRENDERED = "Your nation has surrendered. You can watch the rest of the match."
 
 -- National focus (docs/design/15): one slot per nation, real-time durations. An era without a
 -- focus pack simply has no focuses.
@@ -195,6 +196,9 @@ local function seat(player: Player)
 			aiAssist[nation] = true
 			player:SetAttribute("AIAssist", true)
 		end
+		if focuses then
+			Focus.handOver(focuses, nation)
+		end
 		sendFocus(player)
 	end
 end
@@ -218,7 +222,11 @@ end)
 local lastFocusOrder: { [Player]: number } = {}
 remotes.FocusOrder.OnServerEvent:Connect(function(player: Player, kind: unknown, id: unknown)
 	local nation = seats.byPlayer[player]
-	if not focuses or not nation or matchOver or world.capitulated[nation] then
+	if not focuses or not nation or matchOver then
+		return
+	end
+	if world.capitulated[nation] then
+		remotes.Notice:FireClient(player, SURRENDERED)
 		return
 	end
 	local now = os.clock()
@@ -236,7 +244,8 @@ remotes.FocusOrder.OnServerEvent:Connect(function(player: Player, kind: unknown,
 	sendFocus(player)
 end)
 
--- Move intents. Orders validates types, ownership and targets.
+-- Move intents. Orders validates types, ownership and targets. A rejected order gets a notice,
+-- so the player knows why nothing moved.
 local lastOrder: { [Player]: number } = {}
 remotes.OrderMove.OnServerEvent:Connect(function(player: Player, ids: unknown, target: unknown)
 	local nation = seats.byPlayer[player]
@@ -249,7 +258,12 @@ remotes.OrderMove.OnServerEvent:Connect(function(player: Player, ids: unknown, t
 	end
 	lastOrder[player] = now
 	endAssist(player, nation)
-	Orders.move(world, nation, ids, target, armies)
+	if world.capitulated[nation] then
+		remotes.Notice:FireClient(player, SURRENDERED)
+	elseif Orders.move(world, nation, ids, target, armies) == 0 and target ~= 0 then
+		-- Paths only cross own land and land of nations at war with you (playtest #32, H13).
+		remotes.Notice:FireClient(player, "No route there: units cross only your land and enemy land.")
+	end
 end)
 
 remotes.OrderArmy.OnServerEvent:Connect(
@@ -264,7 +278,14 @@ remotes.OrderArmy.OnServerEvent:Connect(
 		end
 		lastOrder[player] = now
 		endAssist(player, nation)
-		Orders.army(world, armies, nation, ids, kind, province)
+		if world.capitulated[nation] then
+			remotes.Notice:FireClient(player, SURRENDERED)
+		elseif not Orders.army(world, armies, nation, ids, kind, province) then
+			remotes.Notice:FireClient(
+				player,
+				"That plan needs your divisions and land of a nation at war with you."
+			)
+		end
 	end
 )
 

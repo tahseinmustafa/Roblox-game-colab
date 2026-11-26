@@ -138,6 +138,19 @@ function Focus.cancel(focuses: Focuses, nation: number)
 	n.version += 1
 end
 
+-- A player takes over a nation the AI ran: stop the AI's focus but keep all its progress, so the
+-- player chooses freely and loses nothing if they pick the same one (playtest #32, I10).
+function Focus.handOver(focuses: Focuses, nation: number)
+	local n = focuses.nations[nation]
+	if not n or not n.current then
+		return
+	end
+	n.saved[n.current] = n.progress
+	n.current = nil
+	n.progress = 0
+	n.version += 1
+end
+
 -- Party is picked at the start: it can change only before the first focus starts or finishes.
 -- Switching later (with its cost) comes with the economy (docs/design/15, Switching party).
 function Focus.setParty(focuses: Focuses, nation: number, party: string): boolean

@@ -29,6 +29,20 @@ local scenario: Schema.Scenario = {
 	},
 	-- Players get the nations at war first: the two sides in Europe, then Asia, then the rest.
 	seatOrder = { "GER", "ENG", "FRA", "POL", "JAP", "CHI", "SOV", "ITA", "USA" },
+	-- Field armies at the start, about half the historical division counts of September 1939
+	-- (starting guesses, tune in playtests). Without these, empires got one division per two
+	-- provinces of colonies and Germany started with 22 against France's 113 (playtest #32).
+	startingDivisions = {
+		GER = 50,
+		POL = 20,
+		FRA = 40,
+		ENG = 16,
+		ITA = 30,
+		SOV = 60,
+		JAP = 25,
+		CHI = 40,
+		USA = 10,
+	},
 }
 
 return scenario
