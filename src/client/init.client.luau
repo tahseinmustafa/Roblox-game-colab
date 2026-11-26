@@ -13,10 +13,12 @@ local Remotes = require(Shared.Net.Remotes)
 local Scenario = require(Shared.Map.Scenario)
 
 local ArmyControl = require(script.ArmyControl)
+local BattlePlans = require(script.MapView.BattlePlans)
 local InfoPanel = require(script.InfoPanel)
 local MapCamera = require(script.MapCamera)
 local MapContext = require(script.MapView.MapContext)
 local PerfOverlay = require(script.PerfOverlay)
+local PlanClient = require(script.PlanClient)
 local ProvinceClient = require(script.ProvinceClient)
 local RendererImage = require(script.MapView.RendererImage)
 local RendererMeshes = require(script.MapView.RendererMeshes)
@@ -29,6 +31,7 @@ local eraPack = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild(Conf
 local scenario = eraPack.scenarios[Config.ScenarioId]
 local index = Scenario.index(scenario)
 local units = UnitClient.start() -- before ProvinceClient, which asks the server for snapshots
+local plans = PlanClient.start()
 local state = ProvinceClient.start(index.startOwners)
 local remotes = Remotes.get()
 
@@ -113,6 +116,9 @@ local hint = hudLabel("OrderHint", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 8),
 local clock = hudLabel("Clock", Vector2.new(0, 0), UDim2.fromOffset(12, 8), 15)
 local counters = UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance)
 local army = ArmyControl.new(ctx, index, units, counters, hint)
+BattlePlans.new(ctx, plans, function()
+	return army.nation
+end)
 
 -- Game date from the scenario start date and the server's game hour.
 local year, month, day = string.match(scenario.startDate, "^(%d+)-(%d+)-(%d+)$")

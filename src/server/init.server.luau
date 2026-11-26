@@ -13,6 +13,7 @@ local Scenario = require(Shared.Map.Scenario)
 local ProvinceCodec = require(Shared.Net.ProvinceCodec)
 local Remotes = require(Shared.Net.Remotes)
 local ProvinceState = require(script.ProvinceState)
+local Armies = require(script.Sim.Armies)
 local Orders = require(script.Sim.Orders)
 local Setup = require(script.Sim.Setup)
 local SimpleAI = require(script.Sim.SimpleAI)
@@ -35,6 +36,7 @@ Setup.wars(world, Config.Match.StartWars)
 Setup.startingArmies(world, Config.Match.ProvincesPerDivision)
 local units = UnitReplicator.new(world)
 local seats = Setup.newSeats()
+local armies = Armies.new()
 local matchOver = false
 
 print(
@@ -42,6 +44,23 @@ print(
 )
 
 local serverTick = 0
+
+-- Battle plans go only to the nation that made them (#30). Armies change rarely, so plain tables.
+local plansSent: { [Player]: number } = {}
+local function sendPlans(player: Player)
+	local nation = seats.byPlayer[player]
+	local plans = {}
+	if nation then
+		for _, army in Armies.ofNation(armies, nation) do
+			table.insert(
+				plans,
+				{ id = army.id, enemy = army.enemy, target = army.target, divisions = army.divisions }
+			)
+		end
+	end
+	plansSent[player] = if nation then armies.version[nation] or 0 else 0
+	remotes.Plans:FireClient(player, plans)
+end
 
 -- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
 local function seat(player: Player)
@@ -62,6 +81,7 @@ remotes.ClientReady.OnServerEvent:Connect(function(player: Player)
 		ProvinceCodec.encodeSnapshot(serverTick, state.owners, state.controllers)
 	)
 	remotes.Units:FireClient(player, units:snapshot())
+	sendPlans(player)
 end)
 
 -- Move intents. Orders validates types, ownership and targets.
@@ -76,8 +96,23 @@ remotes.OrderMove.OnServerEvent:Connect(function(player: Player, ids: unknown, t
 		return
 	end
 	lastOrder[player] = now
-	Orders.move(world, nation, ids, target)
+	Orders.move(world, nation, ids, target, armies)
 end)
+
+remotes.OrderArmy.OnServerEvent:Connect(
+	function(player: Player, ids: unknown, kind: unknown, province: unknown)
+		local nation = seats.byPlayer[player]
+		if not nation or matchOver then
+			return
+		end
+		local now = os.clock()
+		if now - (lastOrder[player] or 0) < Config.Match.OrderInterval then
+			return
+		end
+		lastOrder[player] = now
+		Orders.army(world, armies, nation, ids, kind, province)
+	end
+)
 
 -- Studio-only debug intent: change a province's owner. Validated like any other intent.
 local lastDevRequest: { [Player]: number } = {}
@@ -103,6 +138,14 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	lastDevRequest[player] = nil
 	lastOrder[player] = nil
+	plansSent[player] = nil
+	local nation = seats.byPlayer[player]
+	if nation then
+		-- The AI takes over: drop the player's battle plans so SimpleAI has free hands.
+		for _, army in Armies.ofNation(armies, nation) do
+			Armies.release(armies, table.clone(army.divisions))
+		end
+	end
 	Setup.unseat(seats, player)
 end)
 
@@ -122,6 +165,9 @@ local function simulate(seconds: number)
 					SimpleAI.think(world, nation)
 				end
 			end
+		end
+		if world.hour % Config.Match.ArmyThinkHours == 0 then
+			Armies.think(armies, world)
 		end
 		World.step(world)
 		local result = World.matchResult(world)
@@ -176,6 +222,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local unitDeltas = units:takeDeltas()
 		if unitDeltas then
 			remotes.Units:FireAllClients(unitDeltas)
+		end
+		for player, nation in seats.byPlayer do
+			if plansSent[player] ~= (armies.version[nation] or 0) then
+				sendPlans(player)
+			end
 		end
 	end
 end)

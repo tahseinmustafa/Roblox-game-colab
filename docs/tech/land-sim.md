@@ -44,6 +44,14 @@ design's balance targets, and a 30-day AI war on the test theater. All numbers a
 - Client: `UnitClient` mirrors divisions; `MapView/UnitCounters` draws NATO-style counters (symbol per template, count, strength and organization bars, red pulsing border in battle, faded when retreating) in screen space over the map, so they work with both renderers. Divisions of one nation and template in one province moving the same way share a counter. `ArmyControl`: tap a counter to select it (Shift adds), tap a province to move, or drag a counter onto a province; Escape or tapping the selection again clears it. Selected divisions show a line to their target.
 - Headless test: `tests/specs/units.luau` runs 5 AI days with two mirrored clients (one joining on day 2) and checks both match the server exactly.
 
+## Fronts and offensive arrows (#30)
+- An army is a set of divisions with a plan against one enemy nation (`Sim/Armies.luau`). The front is every land province the army's nation controls that touches land the enemy controls (`Shared/Map/Fronts.luau`, shared so the client draws the same line the server uses).
+- **Hold front**: the army spreads evenly along the front, nearest division to each slot first, and does not attack. The line follows the border as it moves.
+- **Attack** (offensive arrow to a target province): the army masses on the 40% of front provinces closest to the target. A division on that axis with at least 60% organization attacks the enemy neighbor that brings it one hop closer to the target. When the target falls the arrow is done and the army holds the new front.
+- Armies re-plan every 2 in-game hours. A manual move takes a division out of its army; an army disbands when it is empty or its war ends. When a player leaves, their plans are dropped and the AI takes over.
+- Client: select divisions, press **Hold front** or **Attack**, then tap enemy land. Plans go only to the player who made them (`Plans` remote) and are drawn as a red front line and an amber arrow with a head at the target.
+- Headless tests (`tests/specs/armies.luau`): an army on a front ends with one division per front province and captures nothing; an armored army with an arrow three provinces deep takes the target, and every capture is on the axis.
+
 ## Not done yet
 - Needs a Studio check: counter placement over both renderers, tap and drag on touch, and two clients side by side (#29's "done when").
-- Fronts and offensive arrows are #30.
+- Arrows follow the shortest land route by province hops; there is no player-drawn path or multi-leg arrow yet. Front aggression settings, generals (docs/design/06) and naval or air plans come later.

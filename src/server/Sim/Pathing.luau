@@ -96,4 +96,42 @@ function Pathing.find(
 	return path, dist[to]
 end
 
+-- Hours from `from` to every reachable land province where `canEnter(id)` is true.
+function Pathing.hoursFrom(
+	index: Scenario.Index,
+	rules: Schema.LandRules,
+	from: number,
+	speed: number,
+	canEnter: (number) -> boolean
+): { [number]: number }
+	local provinces = index.map.provinces
+	local dist: { [number]: number } = { [from] = 0 }
+	local done: { [number]: boolean } = {}
+	local open: { number } = { from }
+	while #open > 0 do
+		local bestIndex, best = 1, open[1]
+		for i = 2, #open do
+			if dist[open[i]] < dist[best] then
+				bestIndex, best = i, open[i]
+			end
+		end
+		table.remove(open, bestIndex)
+		if not done[best] then
+			done[best] = true
+			for _, n in index.neighbors[best] do
+				if not done[n] and provinces[n].kind == "land" and canEnter(n) then
+					local d = dist[best] + Pathing.stepHours(index, rules, best, n, speed)
+					if dist[n] == nil or d < dist[n] then
+						if dist[n] == nil then
+							table.insert(open, n)
+						end
+						dist[n] = d
+					end
+				end
+			end
+		end
+	end
+	return dist
+end
+
 return Pathing

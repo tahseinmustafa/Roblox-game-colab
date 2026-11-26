@@ -14,6 +14,8 @@ local NAMES = {
 	"DevSetOwner", -- client -> server: (provinceId, nationIndex); honored only in Studio
 	"Units", -- server -> clients: buffer (UnitCodec snapshot to one client, deltas to all)
 	"OrderMove", -- client -> server: ({ divisionId }, targetProvinceId); 0 = hold
+	"OrderArmy", -- client -> server: ({ divisionId }, "front" | "offensive", provinceId)
+	"Plans", -- server -> one player: their nation's armies, { PlanCodec.Plan } (rare, small)
 }
 
 export type Remotes = {
@@ -23,6 +25,8 @@ export type Remotes = {
 	DevSetOwner: RemoteEvent,
 	Units: RemoteEvent,
 	OrderMove: RemoteEvent,
+	OrderArmy: RemoteEvent,
+	Plans: RemoteEvent,
 }
 
 local Remotes = {}

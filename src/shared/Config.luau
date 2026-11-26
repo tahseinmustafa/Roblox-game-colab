@@ -38,6 +38,7 @@ Config.Camera = {
 Config.Match = {
 	ProvincesPerDivision = 2, -- starting army size: one division per this many land provinces
 	AIThinkHours = 6, -- the AI re-plans for unseated nations every this many in-game hours
+	ArmyThinkHours = 2, -- armies with front and arrow orders re-plan this often
 	OrderInterval = 0.15, -- seconds between order intents a player may send
 	-- Wars declared at match start, by nation tag, until diplomacy exists (test map tags).
 	StartWars = { { "RED", "BLU" }, { "GRN", "YEL" } },

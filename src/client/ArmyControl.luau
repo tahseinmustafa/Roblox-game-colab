@@ -1,7 +1,9 @@
 --!strict
--- Selecting and ordering divisions (issue #29). Tap a counter to select it (Shift adds on PC),
--- then tap a province to move there; or drag a counter onto a province. Tap a selected counter
--- again, or press Escape, to deselect. The client only sends intents; the server validates them.
+-- Selecting and ordering divisions (issues #29, #30). Tap a counter to select it (Shift adds on
+-- PC), then tap a province to move there; or drag a counter onto a province. With divisions
+-- selected, "Hold front" then a tap on enemy land makes them an army holding the front against
+-- that nation; "Attack" then a tap on an enemy province adds an offensive arrow to it. Tap a
+-- selected counter again, or press Escape, to deselect. The client only sends intents.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,8 +16,11 @@ local MapContext = require(script.Parent.MapView.MapContext)
 local UnitClient = require(script.Parent.UnitClient)
 local UnitCounters = require(script.Parent.MapView.UnitCounters)
 
+export type Mode = "move" | "front" | "offensive"
+
 export type ArmyControl = {
 	nation: number,
+	mode: Mode,
 	selected: { [number]: boolean },
 	hasSelection: (self: ArmyControl) -> boolean,
 	-- Called for a tap on the map. Returns true if it became a move order.
@@ -42,8 +47,26 @@ function ArmyControl.new(
 	local player = Players.LocalPlayer
 	local self = {
 		nation = 0,
+		mode = "move" :: Mode,
 		selected = {} :: { [number]: boolean },
 	}
+
+	-- Plan buttons under the hint, shown while divisions are selected.
+	local bar = Instance.new("Frame")
+	bar.Name = "PlanButtons"
+	bar.AnchorPoint = Vector2.new(0.5, 0)
+	bar.Position = UDim2.new(0.5, 0, 0, 44)
+	bar.Size = UDim2.fromOffset(0, 40)
+	bar.AutomaticSize = Enum.AutomaticSize.X
+	bar.BackgroundTransparency = 1
+	bar.Visible = false
+	bar.Parent = hint.Parent
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = bar
+	local modeButtons: { [string]: TextButton } = {}
+	local IDLE_COLOR, ACTIVE_COLOR = Color3.fromRGB(38, 34, 30), Color3.fromRGB(120, 92, 40)
 
 	local function selectedIds(): { number }
 		local ids = {}
@@ -58,15 +81,55 @@ function ArmyControl.new(
 
 	local function refreshHint()
 		local n = #selectedIds()
+		bar.Visible = n > 0
+		if n == 0 then
+			self.mode = "move"
+		end
+		for mode, b in modeButtons do
+			b.BackgroundColor3 = if mode == self.mode then ACTIVE_COLOR else IDLE_COLOR
+		end
+		local divisions = `{n} division{if n == 1 then "" else "s"}`
 		if self.nation == 0 then
 			hint.Text = "Spectating: every nation is taken"
 		elseif n == 0 then
 			hint.Text = `Playing {index.nations[self.nation].name}. Tap one of your counters to select it.`
+		elseif self.mode == "front" then
+			hint.Text = `{divisions}: tap enemy land to hold the front against that nation.`
+		elseif self.mode == "offensive" then
+			hint.Text = `{divisions}: tap the enemy province to attack toward.`
 		else
-			hint.Text =
-				`{n} division{if n == 1 then "" else "s"} selected. Tap a province to move, or drag a counter.`
+			hint.Text = `{divisions} selected. Tap a province to move, or drag a counter.`
 		end
 	end
+
+	local function modeButton(mode: Mode, text: string, order: number)
+		local b = Instance.new("TextButton")
+		b.LayoutOrder = order
+		b.Size = UDim2.fromOffset(0, 40)
+		b.AutomaticSize = Enum.AutomaticSize.X
+		b.BackgroundColor3 = IDLE_COLOR
+		b.BackgroundTransparency = 0.1
+		b.TextColor3 = Color3.fromRGB(235, 228, 210)
+		b.Font = Enum.Font.GothamMedium
+		b.TextSize = 15
+		b.Text = text
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 12)
+		pad.PaddingRight = UDim.new(0, 12)
+		pad.Parent = b
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 6)
+		corner.Parent = b
+		b.Activated:Connect(function()
+			self.mode = mode
+			refreshHint()
+		end)
+		b.Parent = bar
+		modeButtons[mode] = b
+	end
+	modeButton("move", "Move", 1)
+	modeButton("front", "Hold front", 2)
+	modeButton("offensive", "Attack", 3)
 
 	local function setSelected(ids: { number }, add: boolean)
 		if not add then
@@ -197,7 +260,18 @@ function ArmyControl.new(
 		return #selectedIds() > 0
 	end
 	function control.tapProvince(_: ArmyControl, province: number): boolean
-		return sendMove(selectedIds(), province)
+		local ids = selectedIds()
+		if self.mode == "move" then
+			return sendMove(ids, province)
+		end
+		local p = index.map.provinces[province]
+		if #ids == 0 or not p or p.kind ~= "land" then
+			return false
+		end
+		remotes.OrderArmy:FireServer(ids, self.mode, province)
+		self.mode = "move"
+		refreshHint()
+		return true
 	end
 	function control.clear(_: ArmyControl)
 		setSelected({}, false)

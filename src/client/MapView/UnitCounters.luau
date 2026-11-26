@@ -318,6 +318,18 @@ function UnitCounters.new(
 		return c
 	end
 
+	local function orderLine(i: number): Frame
+		local existing = orderLines[i]
+		if existing then
+			return existing
+		end
+		local created = line(gui, "OrderLine", 2, ORDER_LINE)
+		created.BackgroundTransparency = 0.25
+		created.ZIndex = 0
+		orderLines[i] = created
+		return created
+	end
+
 	local function update(dt: number)
 		local camera = workspace.CurrentCamera
 		if not camera then
@@ -393,13 +405,7 @@ function UnitCounters.new(
 					local target, onScreen = camera:WorldToScreenPoint(centers[u.target])
 					if onScreen then
 						used += 1
-						local f = orderLines[used]
-						if not f then
-							f = line(gui, "OrderLine", 2, ORDER_LINE)
-							f.BackgroundTransparency = 0.25
-							f.ZIndex = 0
-							orderLines[used] = f
-						end
+						local f = orderLine(used)
 						f.Visible = true
 						placeLine(f, g.screen, Vector2.new(target.X, target.Y))
 					end

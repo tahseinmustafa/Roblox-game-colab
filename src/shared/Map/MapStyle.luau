@@ -34,6 +34,9 @@ local BORDERS: { [BorderKind]: BorderStyle } = {
 }
 MapStyle.BORDERS = BORDERS
 MapStyle.SELECTED = { 255, 236, 150 } :: Rgb
+-- Battle plans (#30): the player's front lines and offensive arrows.
+MapStyle.FRONT = { 214, 64, 48 } :: Rgb
+MapStyle.ARROW = { 240, 190, 70 } :: Rgb
 
 local function clamp255(v: number): number
 	return math.clamp(math.floor(v + 0.5), 0, 255)
