@@ -31,6 +31,9 @@ jobs:
       - name: Unit tests (Lune)
         run: lune run tests/run.luau
 
+      - name: Balance report (Lune, headless simulation)
+        run: lune run tests/balance.luau
+
       - name: Build place (Rojo)
         run: rojo build default.project.json -o build.rbxl
 
