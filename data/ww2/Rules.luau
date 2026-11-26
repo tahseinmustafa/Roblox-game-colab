@@ -33,6 +33,9 @@ local rules: Schema.LandRules = {
 	overrunMinSpeed = 1.5,
 	overrunOrganization = 0.1,
 	capitulationThreshold = 0.8,
+	puppetScoreShare = 1,
+	allyScoreShare = 0.5,
+	winScoreShare = 0.5,
 }
 
 return rules

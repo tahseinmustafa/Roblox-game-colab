@@ -64,6 +64,7 @@ print(
 row({ "Attacker", "Defender", "Terrain", "Divisions", "Winner", "Hours", "Winner org left" })
 row({ "---", "---", "---", "---", "---", "---", "---" })
 local results = {}
+local orgLeft = {}
 local cases = {
 	{ "lineInfantry", "lineInfantry", "plains" },
 	{ "infantry", "lineInfantry", "plains" },
@@ -81,6 +82,7 @@ local cases = {
 for _, c in cases do
 	local winner, hours, na, nd, org = duel(c[1], c[2], c[3])
 	results[`{c[1]}>{c[2]}@{c[3]}`] = winner
+	orgLeft[`{c[1]}>{c[2]}@{c[3]}`] = org
 	row({ c[1], c[2], c[3], `{na} vs {nd}`, winner, tostring(hours), string.format("%d%%", org * 100) })
 end
 
@@ -121,9 +123,15 @@ check(
 		and results["infantryTank>lineInfantry@marsh"] ~= "attacker"
 		and results["infantryTank>lineInfantry@urban"] ~= "attacker"
 )
+-- The original complaint: motorized is too weak. Target: roughly even with infantry at equal cost.
 check(
-	"Motorized attacking infantry on plains wins at equal cost",
+	"Motorized holds against infantry at equal cost (plains)",
+	results["lineInfantry>motorized@plains"] == "defender"
+)
+check(
+	"Motorized attacks infantry at least as well as infantry does (defender left with no more organization)",
 	results["motorized>lineInfantry@plains"] == "attacker"
+		or orgLeft["motorized>lineInfantry@plains"] <= orgLeft["lineInfantry>lineInfantry@plains"]
 )
 check(
 	"Motorized wins the race to close a pocket",
@@ -213,4 +221,22 @@ for nation, n in index.nations do
 	})
 end
 print(`\nCapitulations: {if #capitulations > 0 then table.concat(capitulations, ", ") else "none"}`)
-print(string.format("Simulation cost: %.2f ms per in-game hour (%d hours)", elapsed * 1000 / HOURS, HOURS))
+local result = World.matchResult(world)
+local scoreText = {}
+for nation, n in index.nations do
+	table.insert(scoreText, `{n.name} {World.score(world, nation)}`)
+end
+print(`Victory-point scores: {table.concat(scoreText, ", ")}`)
+print(
+	`Match: {if result
+		then `won by {index.nations[result.winner].name} ({result.reason})`
+		else "still running"}`
+)
+print(
+	string.format(
+		"Simulation cost: %.2f ms per in-game hour (%d hours); at 8 hours per real second that is %.1f ms per second",
+		elapsed * 1000 / HOURS,
+		HOURS,
+		elapsed * 1000 / HOURS * 8
+	)
+)

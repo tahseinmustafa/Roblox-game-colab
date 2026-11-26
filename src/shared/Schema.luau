@@ -65,6 +65,7 @@ export type NationDef = {
 	name: string,
 	color: Rgb,
 	capital: number, -- province id
+	major: boolean?, -- majors decide "all enemy majors capitulated"; nil counts as major
 }
 
 export type Scenario = {
@@ -132,6 +133,10 @@ export type LandRules = {
 	overrunMinSpeed: number, -- divisions at least this fast can overrun
 	overrunOrganization: number, -- defenders below this share of max organization can be overrun
 	capitulationThreshold: number, -- share of a nation's victory points held by enemies that forces surrender
+	-- Match end (docs/design/01-overview-and-eras.md#match-phases): no end date, won on victory points.
+	puppetScoreShare: number, -- share of a puppet's VP its overlord scores
+	allyScoreShare: number, -- share of an ally's VP a nation scores
+	winScoreShare: number, -- score, as a share of all VP on the map, that wins the match
 }
 
 export type EraPack = {

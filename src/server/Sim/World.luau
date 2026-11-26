@@ -30,6 +30,8 @@ export type World = {
 	divisions: { [number]: Divisions.Division },
 	nextDivisionId: number,
 	war: { [number]: { [number]: boolean } },
+	allies: { [number]: { [number]: boolean } },
+	overlord: { [number]: number }, -- puppet nation -> overlord nation
 	capitulated: { [number]: boolean },
 	supply: { [number]: { [number]: Supply.Status } },
 	supplyDirty: boolean,
@@ -48,9 +50,10 @@ function World.new(index: Scenario.Index, era: Schema.EraPack, state: ProvinceSt
 			startVictoryPoints[owner] += p.victoryPoints
 		end
 	end
-	local war = {}
+	local war, allies = {}, {}
 	for i = 1, #index.nations do
 		war[i] = {}
+		allies[i] = {}
 	end
 	return {
 		index = index,
@@ -61,6 +64,8 @@ function World.new(index: Scenario.Index, era: Schema.EraPack, state: ProvinceSt
 		divisions = {},
 		nextDivisionId = 1,
 		war = war,
+		allies = allies,
+		overlord = {},
 		capitulated = {},
 		supply = {},
 		supplyDirty = true,
@@ -73,6 +78,15 @@ end
 function World.declareWar(world: World, a: number, b: number)
 	world.war[a][b] = true
 	world.war[b][a] = true
+end
+
+function World.setAllied(world: World, a: number, b: number)
+	world.allies[a][b] = true
+	world.allies[b][a] = true
+end
+
+function World.setPuppet(world: World, puppet: number, overlord: number)
+	world.overlord[puppet] = overlord
 end
 
 function World.atWar(world: World, a: number, b: number): boolean
@@ -218,6 +232,70 @@ function World.surrender(world: World, nation: number): number
 		end
 	end
 	return held / total
+end
+
+-- Victory-point score: VP a nation holds, plus its puppets' in full and its allies' in part
+-- (docs/design/01-overview-and-eras.md#match-phases). "Holds" means controls, so captures count
+-- during the war.
+function World.score(world: World, nation: number): number
+	local rules = world.rules
+	local score = 0
+	for id, p in world.index.map.provinces do
+		local holder = world.state.controllers[id]
+		if p.victoryPoints > 0 and holder ~= 0 then
+			if holder == nation then
+				score += p.victoryPoints
+			elseif world.overlord[holder] == nation then
+				score += p.victoryPoints * rules.puppetScoreShare
+			elseif world.allies[nation][holder] then
+				score += p.victoryPoints * rules.allyScoreShare
+			end
+		end
+	end
+	return score
+end
+
+export type MatchResult = { winner: number, reason: "score" | "enemies capitulated", scores: { number } }
+
+-- Returns the result once a nation has won, or nil while the match goes on.
+function World.matchResult(world: World): MatchResult?
+	local total = 0
+	for _, p in world.index.map.provinces do
+		total += p.victoryPoints
+	end
+	local scores: { number } = {}
+	local best, bestScore = 0, -1
+	for nation = 1, #world.index.nations do
+		scores[nation] = if world.capitulated[nation] then 0 else World.score(world, nation)
+		if scores[nation] > bestScore then
+			best, bestScore = nation, scores[nation]
+		end
+	end
+	if total > 0 and bestScore >= world.rules.winScoreShare * total then
+		return { winner = best, reason = "score", scores = scores }
+	end
+	-- A nation whose enemy majors have all capitulated wins (highest score among them).
+	local winner, winnerScore = 0, -1
+	for nation = 1, #world.index.nations do
+		if not world.capitulated[nation] and world.overlord[nation] == nil then
+			local enemies, standing = 0, 0
+			for other, def in world.index.nations do
+				if World.atWar(world, nation, other) and def.major ~= false then
+					enemies += 1
+					if not world.capitulated[other] then
+						standing += 1
+					end
+				end
+			end
+			if enemies > 0 and standing == 0 and scores[nation] > winnerScore then
+				winner, winnerScore = nation, scores[nation]
+			end
+		end
+	end
+	if winner > 0 then
+		return { winner = winner, reason = "enemies capitulated", scores = scores }
+	end
+	return nil
 end
 
 local function capitulate(world: World, nation: number)

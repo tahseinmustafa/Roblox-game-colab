@@ -214,4 +214,45 @@ return function(t, loader)
 			"defender left or died"
 		)
 	end)
+
+	t.test("scores: own VP in full, puppets in full, allies at a share", function()
+		local world = newWorld("sample")
+		t.eq(World.score(world, 1), 5, "North Hill")
+		t.eq(World.score(world, 2), 5, "South Field")
+		World.setAllied(world, 1, 2)
+		t.eq(World.score(world, 1), 5 + 5 * ww2.landRules.allyScoreShare)
+		local puppetWorld = newWorld("sample")
+		World.setPuppet(puppetWorld, 2, 1)
+		t.eq(World.score(puppetWorld, 1), 10)
+	end)
+
+	t.test("no winner at the start; capitulation of all enemy majors wins", function()
+		local world, index = newWorld("test")
+		local red, blu = index.nationIndexByTag.RED, index.nationIndexByTag.BLU
+		World.declareWar(world, red, blu)
+		t.eq(World.matchResult(world), nil, "no winner at the start")
+		world.capitulated[blu] = true
+		local result = World.matchResult(world)
+		t.ok(result, "match over")
+		t.eq(result.winner, red)
+		t.eq(result.reason, "enemies capitulated")
+	end)
+
+	t.test("conquest on the sample map wins the match", function()
+		local world = newWorld("sample")
+		World.declareWar(world, 1, 2)
+		local d = World.spawn(world, 1, "motorized", 1)
+		World.order(world, d.id, 3)
+		for _ = 1, 300 do
+			World.step(world)
+			if world.capitulated[2] then
+				break
+			end
+		end
+		local result = World.matchResult(world)
+		t.ok(result, "match over")
+		t.eq(result.winner, 1)
+		-- Nation 1 now holds all 10 VP, which also crosses the score threshold.
+		t.eq(result.reason, "score")
+	end)
 end

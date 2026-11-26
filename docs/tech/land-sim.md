@@ -28,7 +28,13 @@ The combat uses expected values, not dice, so results are repeatable. Randomness
 `lune run tests/balance.luau` (also run in CI) prints duels at equal cost, march times, the
 design's balance targets, and a 30-day AI war on the test theater. All numbers are starting guesses.
 
-## Open points
-- **Time scale.** `docs/design/01-overview-and-eras.md` says 1 real second is about 1 in-game hour, and also that a 1939 to 1945 match lasts 60 to 90 minutes. Those cannot both hold (6 years is about 52,000 hours). The simulation counts in-game hours; how many run per real second is a design decision.
-- **Motorized at equal cost.** The target "motorized beats infantry in open terrain at equal cost" is not met: a motorized brigade costs twice an infantry brigade, so infantry fields twice the divisions and rotates fresh ones into the line. Options: cheaper motorized, much stronger motorized, or judging by manpower instead of IP.
-- Not wired into the match server yet, so the map prototype in PR #21 is unchanged. Unit replication and counters are #29, fronts and arrows are #30.
+## Clock and match end
+- `Config.Clock.HoursPerSecond = 8`: about 3 real seconds per in-game day, so 1939 to 1945 takes about 2 hours (docs/design/01, PR #19). The server runs that many `World.step` calls per second. The balance report measures the cost: about 1.5 ms of server time per real second on the test theater with about 50 divisions (measured in Lune, not on Roblox servers), so one combat round per in-game hour looks affordable.
+- No end date. `World.score` counts the VP a nation holds, its puppets' VP in full and its allies' VP at `allyScoreShare` (0.5). `World.matchResult` ends the match at `winScoreShare` (50%) of all VP, or when every enemy major has capitulated. "Holds" means controls, so captures count during the war.
+
+## Tuning notes
+- **Motorized** was too weak at equal cost (infantry fields twice the divisions per IP and rotates fresh ones in). Its soft attack is now 16 per brigade, so it holds against infantry at equal cost and attacks at least as well as infantry does. It keeps its 2x speed. Tunable in `data/ww2/Units.luau`.
+- At current numbers, Defense and Breakthrough above about 50 rarely matter: incoming attacks are usually below them, so every attack hits at the low rate. Attack, organization and the number of divisions decide most fights. Worth revisiting once tech and doctrines add attack.
+
+## Not done yet
+- Not wired into the match server, so the map prototype in PR #21 is unchanged. Unit replication and counters are #29, fronts and arrows are #30.

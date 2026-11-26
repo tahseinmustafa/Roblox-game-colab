@@ -12,6 +12,13 @@ Config.ScenarioId = "test"
 -- Server simulation ticks per second (docs/design/13-tech-architecture.md#simulation).
 Config.TickRate = 5
 
+-- Game clock: about 3 real seconds per in-game day at normal speed, so 1939 to 1945 takes about
+-- 2 hours (docs/design/01-overview-and-eras.md#core-loop). The land simulation steps in hours.
+Config.Clock = {
+	HoursPerSecond = 8,
+	SpeedOptions = { 0.5, 1, 2, 3 }, -- host setting
+}
+
 Config.Map = {
 	StudsPerPixel = 1, -- map pixel to world size
 	Renderer = "image", -- "image" (EditableImage, prototype B) or "meshes" (per-province parts, prototype A)
