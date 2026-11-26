@@ -47,3 +47,4 @@ Marked in the section docs with **Open question**. Summary:
 | 2026-11-26 | Millennium Dawn asset permission confirmed; no written copy needed | Tahsien |
 | 2026-11-26 | Roblox owner account set up and verified | Tahsien |
 | 2026-11-26 | Launch era is WW2; Modern and WW1 stay planned as later updates; engine stays era-agnostic | Tahsien |
+| 2026-11-26 | winyunq's free Tank, Naval Fleet and Battlefield Vehicle packs earmarked as the WW2 base model set, to be imported and improved by Claude; licensing handled by Tahsien later | Tahsien |

@@ -8,6 +8,9 @@ Status: research, 2026-11-26. Nothing has been downloaded or bought. This is a l
 - 3D models are shown only at close zoom; the strategic and operational zooms use counters ([13](13-tech-architecture.md), [02](02-map-and-supply.md)). So units can be very low poly. Working budget (our own target, not a Roblox rule): about 500 to 3,000 triangles per vehicle, about 1,000 to 5,000 per large ship.
 - Needed: tanks, trucks and motorized, artillery and AA, fighters and bombers, ships (destroyer to battleship, carrier, submarine, landing craft), trains, infantry.
 
+## Decision
+2026-11-26 (Tahsien): the three winyunq packs (rank 1 below) are **earmarked as the WW2 base set**, for Claude to import and improve. Tahsien handles licensing later. Preview renders: `asset-previews/` in the project files.
+
 ## Recommendation
 1. **Free base set: winyunq's three CC BY 4.0 packs** (tanks, ships, battlefield vehicles) for armor, artillery and navy. They are free, built for RTS zoom levels, faction-neutral and ship as GLB, which Roblox Studio imports. Credit the author in-game.
 2. **Fill the gaps (aircraft, trains, infantry)** with one of:
