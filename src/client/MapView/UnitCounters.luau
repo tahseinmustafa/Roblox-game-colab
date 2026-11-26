@@ -28,6 +28,9 @@ export type Group = {
 	facing: Vector3?, -- where it is heading, if moving
 	strength: number, -- 0..1 average, last frame
 	inBattle: boolean,
+	template: string, -- division template id (all divisions in a group share it)
+	battle: number, -- province of its battle this hour, 0 = none
+	attacking: boolean,
 }
 
 export type UnitCounters = {
@@ -224,6 +227,9 @@ function UnitCounters.new(
 					facing = nil,
 					strength = 1,
 					inBattle = false,
+					template = templateIds[u.template] or "infantry",
+					battle = 0,
+					attacking = false,
 				}
 				groups[key] = g
 			end
@@ -313,12 +319,16 @@ function UnitCounters.new(
 				local position = Vector3.zero
 				local strength, organization = 0, 0
 				local inBattle, retreating, isSelected = false, true, false
+				local battle, attacking = 0, false
 				for _, id in g.ids do
 					local u = unitClient.units[id]
 					position += shown[id]
 					strength += u.strength
 					organization += u.organization
 					inBattle = inBattle or u.inBattle
+					if u.battle ~= 0 then
+						battle, attacking = u.battle, u.attacking
+					end
 					retreating = retreating and u.retreating
 					isSelected = isSelected or selected[id] == true
 				end
@@ -328,6 +338,7 @@ function UnitCounters.new(
 				g.facing = if g.nextProvince ~= 0 then centers[g.nextProvince] else nil
 				g.strength = strength / n
 				g.inBattle = inBattle
+				g.battle, g.attacking = battle, attacking
 				local viewport, onScreen = camera:WorldToScreenPoint(position + Vector3.new(0, lift, 0))
 				local offset = (i - (#stack + 1) / 2) * (WIDTH + STACK_GAP)
 				g.screen = Vector2.new(viewport.X + offset, viewport.Y)

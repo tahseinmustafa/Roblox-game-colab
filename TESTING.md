@@ -107,14 +107,17 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 |---|---|---|---|
 | H1 | Press Play | The world map appears within about 10 seconds. Output shows `[client] map renderer tiles (C)` | Error in Output, or no map after 20 s |
 | H2 | Look at Europe and the rest of the world | Recognisable coastlines; Germany grey, Britain red, France blue, Soviet Union dark red; provinces smaller in Europe | Map mirrored, rotated, or nations on the wrong continents |
-| H3 | Zoom in (map view) | Within a second the area under the camera sharpens (detail tiles) and borders get crisp. Panning away, new areas sharpen too | Holes in the map, or it stays blurry everywhere |
+| H3 | Zoom in (map view) and pan around slowly | The area under the camera sharpens within a second, fading in. You should **not** see square tiles: no straight lines, colour jumps or steps where sharp meets soft | Visible squares, straight seams, or holes |
 | H4 | Zoom all the way out | You see about a third of the world; the map is a bit softer but complete | Camera can't zoom out past Europe, or parts of the map are missing |
 | H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner | Wrong owner, or the outline is on a different province |
 | H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
 | H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
 | H8 | Wait 2 minutes | Germany attacks Poland; Japan fights China; counters move | Nothing moves |
+| H9 | Zoomed out, watch the German-Polish border | Crossed swords with a pulsing red ring between attacking and defending counters at each battle | No marker, or markers where nothing fights |
+| H10 | Zoom in on a battle until the camera is low (tactical), or Walk there | The swords go away; each division is a small squad matching its type (riflemen, tanks, trucks, guns) facing the enemy, firing: flashes, tracers, shell bursts, smoke | Squads don't face each other, nothing fires, or FPS drops below 30 |
+| H11 | Look at a squad from the side | It stands on the map surface (not floating or sunk) and is about avatar height | Floating, buried, or giant |
 
-Known limits of this first version: borders are approximate for 1939; with about 1,600 divisions the counters crowd each other when zoomed out (grouping comes later).
+Known limits of this first version: borders are approximate for 1939; with about 1,600 divisions the counters crowd each other when zoomed out (grouping comes later). The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
 
 ### E. Performance (#11, #12, #17)
 Press F3 to open Stats. For **each renderer** (F2), note:

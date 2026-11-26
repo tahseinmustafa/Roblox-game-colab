@@ -82,7 +82,7 @@ function MapContext.new(index: Scenario.Index, state: ProvinceClient.ProvinceCli
 		map = index.map,
 		raster = MapRaster.decode(index.map.raster),
 		state = state,
-		studsPerPixel = Config.Map.StudsPerPixel,
+		studsPerPixel = Config.studsPerPixel(),
 		root = root,
 		fill = fill,
 		borderStyle = borderStyle,

@@ -127,7 +127,7 @@ remotes.SetSpeed.OnServerEvent:Connect(function(player: Player, value: unknown)
 end)
 
 -- Ground view: walking avatars on the map floor (docs/design/19-ground-view.md).
-local studsPerPixel = Config.Map.StudsPerPixel
+local studsPerPixel = Config.studsPerPixel()
 Avatars.start(remotes.Avatar, {
 	widthStuds = index.map.width * studsPerPixel,
 	depthStuds = index.map.height * studsPerPixel,

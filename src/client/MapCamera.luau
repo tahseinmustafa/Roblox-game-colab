@@ -30,10 +30,12 @@ local MapCamera = {}
 local DRAG_THRESHOLD = 8 -- screen pixels before a press becomes a drag
 local WHEEL_STEP = 0.85 -- height multiplier per wheel notch
 
+-- Zoom levels scale with studs per map pixel, so they mean the same map detail on every map.
 local function levelFor(height: number): ZoomLevel
-	if height < Config.Camera.TacticalBelow then
+	local scale = Config.studsPerPixel()
+	if height < Config.Camera.TacticalBelow * scale then
 		return "tactical"
-	elseif height < Config.Camera.OperationalBelow then
+	elseif height < Config.Camera.OperationalBelow * scale then
 		return "operational"
 	end
 	return "strategic"
@@ -47,7 +49,11 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 	local cfg = Config.Camera
 	-- Big maps may zoom out further, far enough to see about a third of the world map at once.
 	local maxHeight = math.max(cfg.MaxHeight, math.max(worldWidth, worldDepth) * 0.4)
-	local initialHeight = math.clamp(math.max(worldWidth, worldDepth) * 0.75, cfg.MinHeight, cfg.MaxHeight)
+	local initialHeight = math.clamp(
+		math.max(worldWidth, worldDepth) * 0.75,
+		cfg.MinHeight,
+		cfg.MaxHeight * Config.studsPerPixel()
+	)
 	local self = {
 		focus = Vector2.new(worldWidth / 2, worldDepth / 2),
 		height = initialHeight,

@@ -20,12 +20,20 @@ Config.Clock = {
 }
 
 Config.Map = {
-	StudsPerPixel = 1, -- map pixel to world size
+	-- Map pixel to world size. The world map is drawn at 4 studs per pixel so a European province
+	-- is about 60 studs across, like the test map, and walking avatars and unit miniatures keep the
+	-- same scale (docs/design/19-ground-view.md). Read it with Config.studsPerPixel().
+	StudsPerPixel = 1,
+	ScenarioStudsPerPixel = { world = 4 } :: { [string]: number },
 	-- "image" (one EditableImage, prototype B), "meshes" (per-province parts, prototype A) or "tiles"
 	-- (tiled images streamed near the camera). Maps over 1024 pixels always use "tiles".
 	Renderer = "image",
 	BorderWidthScale = 1, -- multiplies MapStyle border widths for the meshes renderer
 }
+
+function Config.studsPerPixel(): number
+	return Config.Map.ScenarioStudsPerPixel[Config.ScenarioId] or Config.Map.StudsPerPixel
+end
 
 Config.Camera = {
 	MinHeight = 40,

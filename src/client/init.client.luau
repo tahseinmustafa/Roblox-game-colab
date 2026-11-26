@@ -15,6 +15,7 @@ local Scenario = require(Shared.Map.Scenario)
 local ArmyControl = require(script.ArmyControl)
 local CounterStyles = require(script.MapView.CounterStyles)
 local BattlePlans = require(script.MapView.BattlePlans)
+local BattleMarkers = require(script.MapView.BattleMarkers)
 local GroundView = require(script.GroundView)
 local InfoPanel = require(script.InfoPanel)
 local MapCamera = require(script.MapCamera)
@@ -204,9 +205,20 @@ end
 camera.tapped:connect(onMapTap)
 
 -- Ground view: walk on the map and see units as miniatures (docs/design/19-ground-view.md).
-local models = UnitModels.new(ctx, counters)
+local models = UnitModels.new(ctx, counters, eraPack.templates)
 local ground = GroundView.new(camera, counters, models)
 ground.tapped:connect(onMapTap)
+
+-- Battles: squads fight it out close up (tactical zoom or walking); crossed swords further out.
+local battleMarkers = BattleMarkers.new(ctx, counters)
+local function updateBattleViews()
+	local close = ground.mode == "ground" or camera.zoomLevel == "tactical"
+	models:setZoomVisible(ground.mode == "map" and camera.zoomLevel == "tactical")
+	battleMarkers:setVisible(not close)
+end
+camera.zoomLevelChanged:connect(updateBattleViews)
+ground.modeChanged:connect(updateBattleViews)
+updateBattleViews()
 panel.closed.Event:Connect(function()
 	selectProvince(0)
 end)

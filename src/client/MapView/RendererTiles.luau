@@ -18,6 +18,7 @@
 -- image is stored transposed: image pixel (h - 1 - j, i) holds tile pixel (i, j).
 
 local AssetService = game:GetService("AssetService")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -28,15 +29,27 @@ local RendererTypes = require(script.Parent.RendererTypes)
 local RendererTiles = {}
 
 local TILE = 512 -- detail tile size in map pixels (image is TILE x TILE)
-local OVERVIEW_SCALE = 4 -- map pixels per overview image pixel
+local OVERVIEW_SCALE = 2 -- map pixels per overview image pixel
 local MAX_PART_STUDS = 2048
+local MAX_IMAGE = 1024
 local MAX_DETAIL_TILES = 12
-local DETAIL_BELOW = 1100 -- camera height (studs) under which detail tiles stream in
+local DETAIL_BELOW = 1100 -- camera height in studs per map pixel under which detail streams in
 local STEP_SECONDS = 0.2
-local DETAIL_Y, OVERVIEW_Y = -0.1, -0.6 -- top faces at about y = 0 and y = -0.5
+local FADE_SECONDS = 0.35 -- new detail tiles fade in over the overview
+local FEATHER = 48 -- detail pixels of soft edge toward areas with no detail tile
+local THICKNESS = 0.05
+local DETAIL_Y = -THICKNESS / 2 -- detail top face at y = 0 (the walking floor)
+local OVERVIEW_DROP = 0.5 -- overview this many studs per map pixel lower, clear of depth fighting
 
-local GRAIN = 0.04
+-- No seams (user feedback 2026-11-26: tiles must not show). The two layers are painted to match:
+-- * the paper grain is defined on 2 x 2 map-pixel blocks, so the overview (1 pixel per block)
+--   and the detail tiles show the same grain;
+-- * the overview paints the same borders, with alpha scaled for its wider pixels;
+-- * detail tiles sit on invisible parts, fade in, and feather their edges toward areas that have
+--   no detail tile, so the sharp area blends into the overview instead of ending in a line.
+local GRAIN = 0.035
 local ALPHA = { sea = 0.35, province = 0.55, coast = 0.85, nation = 0.9 }
+local OVERVIEW_ALPHA = { sea = 0.2, province = 0.3, coast = 0.65, nation = 0.9 }
 
 type Tile = {
 	x0: number, -- first map pixel column
@@ -48,6 +61,9 @@ type Tile = {
 	ih: number,
 	image: EditableImage,
 	part: Part,
+	label: ImageLabel,
+	-- Detail tiles: which sides face an area with no detail tile (feathered).
+	open: { left: boolean, right: boolean, top: boolean, bottom: boolean },
 }
 
 -- Returns nil if EditableImage is unavailable.
@@ -71,27 +87,50 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	end
 
 	local KIND_BY_CODE = { "sea", "province", "coast", "nation" }
-	local borderR, borderG, borderB, borderA = {}, {}, {}, {}
+	local borderR, borderG, borderB, borderA, overviewA = {}, {}, {}, {}, {}
 	for code, kind in KIND_BY_CODE do
 		local color = MapStyle.BORDERS[kind :: any].color
 		borderR[code], borderG[code], borderB[code], borderA[code] = color[1], color[2], color[3], ALPHA[kind]
+		overviewA[code] = OVERVIEW_ALPHA[kind]
 	end
 
-	-- Border code toward a neighbor (see RendererImage). `coarse` (overview) keeps only coasts
-	-- and nation borders, which stay readable when shrunk.
-	local function borderCode(id: number, other: number, sideOk: boolean, coarse: boolean): number
+	-- Border code toward a neighbor (see RendererImage).
+	local function borderCode(id: number, other: number, sideOk: boolean): number
 		if other == id or other == 0 then
 			return 0
 		end
 		local seaA, seaB = isSea[id], isSea[other]
 		if seaA and seaB then
-			return if sideOk and not coarse then 1 else 0
+			return if sideOk then 1 else 0
 		elseif seaA ~= seaB then
 			return if seaA then 0 else 3
 		elseif owners[id] ~= owners[other] then
 			return 4
 		end
-		return if sideOk and not coarse then 2 else 0
+		return if sideOk then 2 else 0
+	end
+
+	-- 0..1 opacity of a detail pixel at tile pixel (i, j): smooth ramp toward open sides.
+	local function edgeAlpha(tile: Tile, i: number, j: number): number
+		local open = tile.open
+		local d = FEATHER
+		if open.left then
+			d = math.min(d, i)
+		end
+		if open.right then
+			d = math.min(d, tile.iw - 1 - i)
+		end
+		if open.top then
+			d = math.min(d, j)
+		end
+		if open.bottom then
+			d = math.min(d, tile.ih - 1 - j)
+		end
+		if d >= FEATHER then
+			return 1
+		end
+		local t = d / FEATHER
+		return t * t * (3 - 2 * t)
 	end
 
 	local function idAt(x: number, y: number): number
@@ -101,7 +140,8 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	-- Paint image pixels [i0, i1) x [j0, j1) of a tile and upload them.
 	local function paint(tile: Tile, i0: number, j0: number, i1: number, j1: number)
 		local s = tile.scale
-		local coarse = s > 1
+		local alphas = if s > 1 then overviewA else borderA
+		local feather = s == 1
 		local half = s // 2
 		local rows, cols = i1 - i0, j1 - j0
 		local region = buffer.create(rows * cols * 4)
@@ -111,23 +151,23 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			for i = i0, i1 - 1 do
 				local x = math.min(tile.x0 + i * s + half, width - 1)
 				local id = idAt(x, y)
-				local grain = 1 + MapStyle.grain(x, y) * GRAIN
+				local grain = 1 + MapStyle.grain(x // 2, y // 2) * GRAIN
 				local r, g, b = fillR[id] * grain, fillG[id] * grain, fillB[id] * grain
 				local code = 0
 				if x + s < width then
-					code = math.max(code, borderCode(id, idAt(x + s, y), true, coarse))
+					code = math.max(code, borderCode(id, idAt(x + s, y), true))
 				end
 				if y + s < height then
-					code = math.max(code, borderCode(id, idAt(x, y + s), true, coarse))
+					code = math.max(code, borderCode(id, idAt(x, y + s), true))
 				end
 				if x - s >= 0 then
-					code = math.max(code, borderCode(id, idAt(x - s, y), false, coarse))
+					code = math.max(code, borderCode(id, idAt(x - s, y), false))
 				end
 				if y - s >= 0 then
-					code = math.max(code, borderCode(id, idAt(x, y - s), false, coarse))
+					code = math.max(code, borderCode(id, idAt(x, y - s), false))
 				end
 				if code > 0 then
-					local a = borderA[code]
+					local a = alphas[code]
 					r += (borderR[code] - r) * a
 					g += (borderG[code] - g) * a
 					b += (borderB[code] - b) * a
@@ -136,7 +176,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				buffer.writeu8(region, offset, math.clamp(r, 0, 255))
 				buffer.writeu8(region, offset + 1, math.clamp(g, 0, 255))
 				buffer.writeu8(region, offset + 2, math.clamp(b, 0, 255))
-				buffer.writeu8(region, offset + 3, 255)
+				buffer.writeu8(region, offset + 3, if feather then 255 * edgeAlpha(tile, i, j) else 255)
 			end
 		end
 		tile.image:WritePixelsBuffer(Vector2.new(tile.ih - j1, i0), Vector2.new(cols, rows), region)
@@ -146,7 +186,17 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	root.Name = "TilesRenderer"
 	root.Parent = ctx.root
 
-	local function makeTile(x0: number, y0: number, w: number, h: number, scale: number, y: number): Tile?
+	local CLOSED = { left = false, right = false, top = false, bottom = false }
+
+	local function makeTile(
+		x0: number,
+		y0: number,
+		w: number,
+		h: number,
+		scale: number,
+		y: number,
+		open: { left: boolean, right: boolean, top: boolean, bottom: boolean }?
+	): Tile?
 		local iw, ih = math.ceil(w / scale), math.ceil(h / scale)
 		local ok, result = pcall(function()
 			return AssetService:CreateEditableImage({ Size = Vector2.new(ih, iw) })
@@ -157,7 +207,8 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		end
 		local image: EditableImage = result
 		local part = Instance.new("Part")
-		part.Name = if scale == 1 then `Tile_{x0}_{y0}` else `Overview_{x0}_{y0}`
+		local detail = scale == 1
+		part.Name = if detail then `Tile_{x0}_{y0}` else `Overview_{x0}_{y0}`
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanQuery = false
@@ -165,7 +216,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		part.CastShadow = false
 		part.Material = Enum.Material.SmoothPlastic
 		part.Color = MapContext.color3(MapStyle.SEA)
-		part.Size = Vector3.new(w * spp, 0.2, h * spp)
+		-- Detail parts are invisible so feathered edges show the overview beneath, not the part.
+		part.Transparency = if detail then 1 else 0
+		part.Size = Vector3.new(w * spp, THICKNESS, h * spp)
 		part.CFrame = CFrame.new((x0 + w / 2) * spp, y, (y0 + h / 2) * spp)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = Enum.NormalId.Top
@@ -189,8 +242,14 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			ih = ih,
 			image = image,
 			part = part,
+			label = label,
+			open = open or CLOSED,
 		}
 		paint(tile, 0, 0, iw, ih)
+		if detail then
+			label.ImageTransparency = 1
+			TweenService:Create(label, TweenInfo.new(FADE_SECONDS), { ImageTransparency = 0 }):Play()
+		end
 		part.Parent = root
 		return tile
 	end
@@ -202,7 +261,8 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 
 	-- Overview chunks.
 	local overview: { Tile } = {}
-	local chunk = math.floor(MAX_PART_STUDS / spp / OVERVIEW_SCALE) * OVERVIEW_SCALE
+	local chunk = math.floor(math.min(MAX_PART_STUDS / spp, MAX_IMAGE * OVERVIEW_SCALE) / OVERVIEW_SCALE)
+		* OVERVIEW_SCALE
 	for y0 = 0, height - 1, chunk do
 		for x0 = 0, width - 1, chunk do
 			local tile = makeTile(
@@ -211,7 +271,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				math.min(chunk, width - x0),
 				math.min(chunk, height - y0),
 				OVERVIEW_SCALE,
-				OVERVIEW_Y
+				-OVERVIEW_DROP * spp
 			)
 			if not tile then
 				for _, t in overview do
@@ -233,7 +293,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		local camera = workspace.CurrentCamera
 		local position = camera.CFrame.Position
 		local above = position.Y - DETAIL_Y
-		if above > DETAIL_BELOW then
+		if above > DETAIL_BELOW * spp then
 			return {}
 		end
 		-- Center on where the camera looks at the map plane (not Camera.Focus: the map camera is
@@ -242,7 +302,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		local reach = if look.Y < -0.05 then math.min(above / -look.Y, 1500) else 300
 		local focus = position + look * reach
 		local fx, fz = focus.X / spp, focus.Z / spp
-		local radius = math.clamp(above * 1.6, 300, 1400) / spp
+		local radius = math.clamp(above * 1.6, 300 * spp, 1400 * spp) / spp
 		local c0 = math.max(0, math.floor((fx - radius) / TILE))
 		local c1 = math.min(columns - 1, math.floor((fx + radius) / TILE))
 		local r0 = math.max(0, math.floor((fz - radius) / TILE))
@@ -263,6 +323,17 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			table.remove(keys)
 		end
 		return keys
+	end
+
+	-- Sides of tile `key` with no loaded detail tile next to it (map edges count as closed).
+	local function openSides(key: number): { left: boolean, right: boolean, top: boolean, bottom: boolean }
+		local c, r = key % columns, key // columns
+		return {
+			left = c > 0 and detail[key - 1] == nil,
+			right = c < columns - 1 and detail[key + 1] == nil,
+			top = r > 0 and detail[key - columns] == nil,
+			bottom = r < rowsCount - 1 and detail[key + columns] == nil,
+		}
 	end
 
 	local elapsed = 0
@@ -288,12 +359,47 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			if not detail[key] then
 				local c, r = key % columns, key // columns
 				local x0, y0 = c * TILE, r * TILE
-				local tile =
-					makeTile(x0, y0, math.min(TILE, width - x0), math.min(TILE, height - y0), 1, DETAIL_Y)
+				local tile = makeTile(
+					x0,
+					y0,
+					math.min(TILE, width - x0),
+					math.min(TILE, height - y0),
+					1,
+					DETAIL_Y,
+					openSides(key)
+				)
 				if tile then
 					detail[key] = tile
 				end
 				break
+			end
+		end
+		-- Re-feather tiles whose neighbors came or went: repaint only the changed edge strips.
+		do
+			for key, tile in detail do
+				local open = openSides(key)
+				local old = tile.open
+				if
+					open.left ~= old.left
+					or open.right ~= old.right
+					or open.top ~= old.top
+					or open.bottom ~= old.bottom
+				then
+					tile.open = open
+					local f = math.min(FEATHER, tile.iw, tile.ih)
+					if open.left ~= old.left then
+						paint(tile, 0, 0, f, tile.ih)
+					end
+					if open.right ~= old.right then
+						paint(tile, tile.iw - f, 0, tile.iw, tile.ih)
+					end
+					if open.top ~= old.top then
+						paint(tile, 0, 0, tile.iw, f)
+					end
+					if open.bottom ~= old.bottom then
+						paint(tile, 0, tile.ih - f, tile.iw, tile.ih)
+					end
+				end
 			end
 		end
 	end)
