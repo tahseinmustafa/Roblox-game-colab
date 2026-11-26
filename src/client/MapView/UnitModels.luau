@@ -35,13 +35,7 @@ template.TopSurface = Enum.SurfaceType.Smooth
 template.BottomSurface = Enum.SurfaceType.Smooth
 
 -- Add a part to `model` at `offset` (model space, y up, -z forward).
-local function part(
-	model: Model,
-	size: Vector3,
-	offset: Vector3,
-	color: Color3,
-	shape: Enum.PartType?
-): BasePart
+local function part(model: Model, size: Vector3, offset: Vector3, color: Color3, shape: Enum.PartType?): Part
 	local p = template:Clone()
 	p.Size = size
 	p.Color = color
@@ -144,8 +138,11 @@ function UnitModels.new(ctx: MapContext.MapContext, counters: UnitCounters.UnitC
 			local flat = Vector3.new(g.world.X - focus.X, 0, g.world.Z - focus.Z)
 			if g.world ~= Vector3.zero and flat.Magnitude <= radius then
 				seen[key] = true
-				local model = models[key]
-				if not model then
+				local existing = models[key]
+				local model: Model
+				if existing then
+					model = existing
+				else
 					model = build(g.symbol, nationColors[g.nation] or DARK)
 					model.Parent = folder
 					models[key] = model

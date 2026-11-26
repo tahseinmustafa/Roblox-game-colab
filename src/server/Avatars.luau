@@ -88,7 +88,7 @@ function Avatars.start(remote: RemoteEvent, options: Options)
 	local lastRequest: { [Player]: number } = {}
 
 	local function spawn(player: Player)
-		player:LoadCharacter()
+		player:LoadCharacterAsync()
 		local character = player.Character
 		if not character then
 			return
