@@ -30,8 +30,14 @@ export type MapContext = {
 local MapContext = {}
 
 local function fill(self: MapContext, id: number): MapStyle.Rgb
-	local nation = self.index.nations[self.state.owners[id]]
-	return MapStyle.fill(self.map.provinces[id], if nation then nation.color else nil)
+	local owner, controller = self.state.owners[id], self.state.controllers[id]
+	local nation = self.index.nations[owner]
+	local ownerColor = if nation then nation.color else nil
+	local occupier = if controller ~= owner then self.index.nations[controller] else nil
+	if occupier then
+		return MapStyle.occupiedFill(self.map.provinces[id], ownerColor, occupier.color)
+	end
+	return MapStyle.fill(self.map.provinces[id], ownerColor)
 end
 
 local function borderStyle(self: MapContext, adjacency: Schema.Adjacency): MapStyle.BorderStyle

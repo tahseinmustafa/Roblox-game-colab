@@ -39,6 +39,19 @@ return function(t, loader)
 		end
 	end)
 
+	t.test("occupied land mixes toward the occupier", function()
+		local land = { kind = "land", terrain = "plains" }
+		local red, blue = { 255, 0, 0 }, { 0, 0, 255 }
+		local owned = MapStyle.fill(land, red)
+		local occupiedByBlue = MapStyle.occupiedFill(land, red, blue)
+		local blueFill = MapStyle.fill(land, blue)
+		t.ok(
+			occupiedByBlue[3] > owned[3] and occupiedByBlue[3] <= blueFill[3],
+			"bluer than owned, not past blue"
+		)
+		t.ok(occupiedByBlue[1] < owned[1], "less red")
+	end)
+
 	t.test("signal connects, fires and disconnects", function()
 		local signal = Signal.new()
 		local got = {}

@@ -68,6 +68,18 @@ function MapStyle.fill(province: Schema.ProvinceDef, ownerColor: Rgb?): Rgb
 end
 
 -- Border between two provinces. Owners are nation indexes (0 = none).
+-- Occupied land (controller is not the owner) mixes toward the occupier's fill, so captures show
+-- on the map while the owner's color still shows through.
+MapStyle.OCCUPIED_MIX = 0.6
+
+function MapStyle.occupiedFill(province: Schema.ProvinceDef, ownerColor: Rgb?, controllerColor: Rgb): Rgb
+	return MapStyle.lerp(
+		MapStyle.fill(province, ownerColor),
+		MapStyle.fill(province, controllerColor),
+		MapStyle.OCCUPIED_MIX
+	)
+end
+
 function MapStyle.borderKind(kindA: string, kindB: string, ownerA: number, ownerB: number): BorderKind
 	if kindA == "sea" and kindB == "sea" then
 		return "sea"
