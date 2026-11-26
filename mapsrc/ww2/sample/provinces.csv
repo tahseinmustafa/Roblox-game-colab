@@ -1,0 +1,6 @@
+id,r,g,b,kind,name,terrain,owner,vp,infra,rail,factory,fort,port,airbase
+1,200,40,40,land,North Hill,hills,AAA,5,3,1,1,0,0,1
+2,40,200,40,land,East Wood,forest,AAA,0,2,0,0,0,1,0
+3,40,40,200,land,South Field,plains,BBB,5,4,2,2,0,0,1
+4,200,200,40,land,Marsh Gate,marsh,BBB,0,1,0,0,1,1,0
+5,40,120,160,sea,Sample Sea,,,0,0,0,0,0,0,0

@@ -1,0 +1,22 @@
+[
+  {
+    "tag": "AAA",
+    "name": "Sample North",
+    "color": [
+      150,
+      60,
+      60
+    ],
+    "capital": 1
+  },
+  {
+    "tag": "BBB",
+    "name": "Sample South",
+    "color": [
+      60,
+      80,
+      150
+    ],
+    "capital": 3
+  }
+]
