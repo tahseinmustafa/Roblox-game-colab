@@ -25,6 +25,7 @@ local pack: Schema.EraPack = {
 	scenarios = {
 		test = require(script.test) :: Schema.Scenario,
 		sample = require(script.sample) :: Schema.Scenario,
+		world = require(script.world) :: Schema.Scenario,
 	},
 }
 

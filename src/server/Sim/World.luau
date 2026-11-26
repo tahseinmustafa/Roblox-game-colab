@@ -34,10 +34,14 @@ export type World = {
 	overlord: { [number]: number }, -- puppet nation -> overlord nation
 	capitulated: { [number]: boolean },
 	supply: { [number]: { [number]: Supply.Status } },
-	supplyDirty: boolean,
+	supplyDirty: boolean, -- recompute every nation's supply
+	supplyDirtyNations: { [number]: boolean }, -- recompute only these
 	startVictoryPoints: { number },
 	events: { Event },
 	inBattle: { [number]: number }, -- division id -> province of its battle this hour
+	-- Divisions by province, sorted by id. Only set while World.step or World.withLocations
+	-- runs (code outside may change world.divisions directly); nil means scan.
+	at: { [number]: { Divisions.Division } }?,
 }
 
 local World = {}
@@ -69,9 +73,11 @@ function World.new(index: Scenario.Index, era: Schema.EraPack, state: ProvinceSt
 		capitulated = {},
 		supply = {},
 		supplyDirty = true,
+		supplyDirtyNations = {},
 		startVictoryPoints = startVictoryPoints,
 		events = {},
 		inBattle = {},
+		at = nil,
 	}
 end
 
@@ -104,7 +110,74 @@ local function hostile(world: World, nation: number, province: number): boolean
 end
 World.hostile = hostile
 
+local EMPTY: { Divisions.Division } = table.freeze({})
+
+local function byId(a: Divisions.Division, b: Divisions.Division): boolean
+	return a.id < b.id
+end
+
+local function buildLocations(world: World): { [number]: { Divisions.Division } }
+	local at: { [number]: { Divisions.Division } } = {}
+	for _, d in world.divisions do
+		local list = at[d.location]
+		if not list then
+			list = {}
+			at[d.location] = list
+		end
+		table.insert(list, d)
+	end
+	for _, list in at do
+		table.sort(list, byId)
+	end
+	return at
+end
+
+local function unplace(world: World, d: Divisions.Division)
+	local list = if world.at then world.at[d.location] else nil
+	if list then
+		local i = table.find(list, d)
+		if i then
+			table.remove(list, i)
+		end
+	end
+end
+
+local function place(world: World, d: Divisions.Division)
+	local at = world.at
+	if not at then
+		return
+	end
+	local list = at[d.location]
+	if not list then
+		list = {}
+		at[d.location] = list
+	end
+	local i = #list + 1
+	while i > 1 and list[i - 1].id > d.id do
+		i -= 1
+	end
+	table.insert(list, i, d)
+end
+
+-- Run `f` with the by-province index on (for callers that look up many provinces, like the AI).
+function World.withLocations(world: World, f: () -> ())
+	if world.at then
+		f()
+		return
+	end
+	world.at = buildLocations(world)
+	local ok, err = pcall(f :: any)
+	world.at = nil
+	if not ok then
+		error(err, 0)
+	end
+end
+
 function World.divisionsAt(world: World, province: number): { Divisions.Division }
+	if world.at then
+		local list = world.at[province]
+		return if list then table.clone(list) else EMPTY
+	end
 	local result = {}
 	for _, d in world.divisions do
 		if d.location == province then
@@ -143,6 +216,7 @@ function World.spawn(world: World, nation: number, templateId: string, province:
 		province
 	)
 	world.divisions[division.id] = division
+	place(world, division)
 	world.nextDivisionId += 1
 	return division
 end
@@ -153,16 +227,18 @@ function World.supplyStatus(world: World, division: Divisions.Division): Supply.
 end
 
 local function refreshSupply(world: World)
-	if not world.supplyDirty then
+	local only = world.supplyDirtyNations
+	if not world.supplyDirty and next(only) == nil then
 		return
 	end
 	for nation = 1, #world.index.nations do
-		if not world.capitulated[nation] then
+		if not world.capitulated[nation] and (world.supplyDirty or only[nation]) then
 			world.supply[nation] =
 				Supply.compute(world.index, world.rules, nation, world.state.owners, world.state.controllers)
 		end
 	end
 	world.supplyDirty = false
+	table.clear(only)
 end
 
 -- Order a division to move to `target`. Paths may cross provinces of nations at war with it;
@@ -193,6 +269,7 @@ function World.hold(world: World, divisionId: number)
 end
 
 local function destroy(world: World, d: Divisions.Division, kind: "destroyed" | "overrun" | "encircled")
+	unplace(world, d)
 	world.divisions[d.id] = nil
 	log(world, { hour = world.hour, kind = kind, division = d.id, nation = d.nation, province = d.location })
 end
@@ -310,6 +387,7 @@ local function capitulate(world: World, nation: number)
 	world.capitulated[nation] = true
 	for _, d in world.divisions do
 		if d.nation == nation then
+			unplace(world, d)
 			world.divisions[d.id] = nil
 		end
 	end
@@ -328,6 +406,12 @@ local function sortedDivisions(world: World): { Divisions.Division }
 end
 
 function World.step(world: World)
+	World.withLocations(world, function()
+		World._step(world)
+	end)
+end
+
+function World._step(world: World)
 	local rules = world.rules
 	local index = world.index
 	refreshSupply(world)
@@ -426,7 +510,9 @@ function World.step(world: World)
 					need *= 0.5
 				end
 				if d.progress >= need then
+					unplace(world, d)
 					d.location = nextProvince
+					place(world, d)
 					table.remove(d.path, 1)
 					d.progress = 0
 					if d.retreating then
@@ -436,8 +522,12 @@ function World.step(world: World)
 							continue
 						end
 					elseif hostile(world, d.nation, nextProvince) then
+						-- Only the nations touching this province need new supply.
+						local dirty = world.supplyDirtyNations
+						dirty[world.state.controllers[nextProvince]] = true
+						dirty[world.state.owners[nextProvince]] = true
+						dirty[d.nation] = true
 						world.state:setController(nextProvince, d.nation)
-						world.supplyDirty = true
 						log(world, {
 							hour = world.hour,
 							kind = "captured",
@@ -485,11 +575,22 @@ function World.step(world: World)
 		end
 	end
 
-	-- 5. Capitulation.
+	-- 5. Capitulation. One pass over provinces for every nation at war (same as World.surrender).
+	local occupied: { [number]: number } = {}
+	for id, p in index.map.provinces do
+		local owner = world.state.owners[id]
+		if p.victoryPoints > 0 and owner > 0 and hostile(world, owner, id) then
+			occupied[owner] = (occupied[owner] or 0) + p.victoryPoints
+		end
+	end
 	for nation = 1, #index.nations do
+		local held = occupied[nation] or 0
+		local total = world.startVictoryPoints[nation]
 		if
-			not world.capitulated[nation]
-			and World.surrender(world, nation) >= rules.capitulationThreshold
+			held > 0
+			and not world.capitulated[nation]
+			and total > 0
+			and held / total >= rules.capitulationThreshold
 		then
 			capitulate(world, nation)
 		end

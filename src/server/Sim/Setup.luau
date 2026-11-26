@@ -62,16 +62,35 @@ end
 export type Seats = {
 	byPlayer: { [any]: number },
 	byNation: { [number]: any },
+	preferred: { number }, -- nations offered first, in order (then majors, then minors)
 }
 
-function Setup.newSeats(): Seats
-	return { byPlayer = {}, byNation = {} }
+-- `preferredTags`: nation tags to seat players in first (Scenario.seatOrder), e.g. the nations at
+-- war at the start, so the first players get the action.
+function Setup.newSeats(world: World.World?, preferredTags: { string }?): Seats
+	local preferred = {}
+	if world and preferredTags then
+		for _, tag in preferredTags do
+			local nation = world.index.nationIndexByTag[tag]
+			if nation then
+				table.insert(preferred, nation)
+			end
+		end
+	end
+	return { byPlayer = {}, byNation = {}, preferred = preferred }
 end
 
 function Setup.seat(world: World.World, seats: Seats, player: any): number?
 	local existing = seats.byPlayer[player]
 	if existing then
 		return existing
+	end
+	for _, nation in seats.preferred do
+		if seats.byNation[nation] == nil and not world.capitulated[nation] then
+			seats.byNation[nation] = player
+			seats.byPlayer[player] = nation
+			return nation
+		end
 	end
 	local order = {}
 	for i, n in world.index.nations do

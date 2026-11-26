@@ -74,6 +74,8 @@ export type Scenario = {
 	startDate: string, -- ISO date, e.g. "1939-09-01"
 	nations: { NationDef },
 	map: MapDef,
+	wars: { { string } }?, -- nation tag pairs at war at the start date (Config.Match.StartWars if nil)
+	seatOrder: { string }?, -- nation tags players get first, in order (then majors, then minors)
 }
 
 -- Land units (docs/design/03-land-combat.md). Stats are per brigade; divisions sum them.

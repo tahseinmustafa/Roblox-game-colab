@@ -21,7 +21,9 @@ Config.Clock = {
 
 Config.Map = {
 	StudsPerPixel = 1, -- map pixel to world size
-	Renderer = "image", -- "image" (EditableImage, prototype B) or "meshes" (per-province parts, prototype A)
+	-- "image" (one EditableImage, prototype B), "meshes" (per-province parts, prototype A) or "tiles"
+	-- (tiled images streamed near the camera). Maps over 1024 pixels always use "tiles".
+	Renderer = "image",
 	BorderWidthScale = 1, -- multiplies MapStyle border widths for the meshes renderer
 }
 

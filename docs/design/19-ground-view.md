@@ -8,12 +8,14 @@ The strategic map is a giant war table that players stand on. The political map 
 ## Scale
 | Thing | Size now | Notes |
 |---|---|---|
-| Map | 1 stud per map pixel (`Config.Map.StudsPerPixel`) | Test map: 1024 x 768 studs. A world map needs larger scale, see below |
+| Map | 1 stud per map pixel (`Config.Map.StudsPerPixel`) | Test map: 1024 x 768 studs. World map: 4096 x 1810 studs |
 | Avatar | Standard Roblox avatar, about 5 studs tall | Walk speed 24 studs/s (`Config.Ground.WalkSpeed`) |
 | Province | About 80 to 100 studs across on the test map | About 4 seconds to walk across one |
 | Unit miniature | Soldiers 3 studs, tanks 5 studs long | Shoulder height to the avatar: big enough to read, small enough to see a front |
 
-A world map (next step) is much bigger. At 1 stud per pixel a 4096-pixel-wide world takes about 3 minutes to walk across, which is fine because nobody walks across the world: you walk around your own front and zoom out to travel. Very large worlds can show floating-point jitter far from the origin; check this once the world map is in.
+The world map (`data/ww2/world`) is 4096 x 1810 studs. Walking across it takes about 3 minutes, which is fine because nobody walks across the world: you walk around your own front and zoom out to travel. Very large worlds can show floating-point jitter far from the origin; check this in Studio (TESTING.md section H).
+
+Two engine limits shape the world map: an editable image is at most 1024 x 1024 pixels, and a part at most 2048 studs per side (Roblox creator-docs, classes/EditableImage.yaml and classes/BasePart.yaml). So the world map uses the tiled renderer (`RendererTiles.luau`): a soft overview of the whole map in a few chunks, plus sharp 512 x 512 tiles streamed in near the camera (at most 12 at a time), and the walking floor is split into pieces.
 
 ## Cameras and switching
 - **Ground view:** normal Roblox third-person camera on the avatar. Zoom between 6 and 90 studs.
@@ -37,4 +39,4 @@ Orders are the same in both views, so nobody has to learn two control schemes:
 - Real unit models (the prototype uses simple part figures built in code). Paid unit skins would apply to these (see [12](12-monetization.md)), cosmetic only.
 - Height and texture on the ground (hills, forests, rivers as 3D). Today the floor is flat paint.
 - Starting in ground view by default, once tested.
-- World map at walkable scale, with an image renderer split into tiles (editable images have a maximum size; confirm the current limit before building tiles).
+- Counter grouping when zoomed out on the world map (about 1,600 divisions crowd the screen).

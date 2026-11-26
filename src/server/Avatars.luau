@@ -14,6 +14,7 @@ local Avatars = {}
 
 local GROUP = "Avatars"
 local REQUEST_INTERVAL = 1 -- seconds between avatar requests per player
+local MAX_PART = 2048 -- largest part size per axis (BasePart.Size)
 local EDGE_WALL_HEIGHT = 40
 
 export type Options = {
@@ -57,31 +58,27 @@ function Avatars.start(remote: RemoteEvent, options: Options)
 	local folder = Instance.new("Folder")
 	folder.Name = "Ground"
 	local w, d = options.widthStuds, options.depthStuds
-	slab("Floor", Vector3.new(w + 20, 2, d + 20), Vector3.new(w / 2, -1.05, d / 2), folder)
-	slab(
-		"WallWest",
-		Vector3.new(2, EDGE_WALL_HEIGHT, d),
-		Vector3.new(-1, EDGE_WALL_HEIGHT / 2, d / 2),
-		folder
-	)
-	slab(
-		"WallEast",
-		Vector3.new(2, EDGE_WALL_HEIGHT, d),
-		Vector3.new(w + 1, EDGE_WALL_HEIGHT / 2, d / 2),
-		folder
-	)
-	slab(
-		"WallNorth",
-		Vector3.new(w, EDGE_WALL_HEIGHT, 2),
-		Vector3.new(w / 2, EDGE_WALL_HEIGHT / 2, -1),
-		folder
-	)
-	slab(
-		"WallSouth",
-		Vector3.new(w, EDGE_WALL_HEIGHT, 2),
-		Vector3.new(w / 2, EDGE_WALL_HEIGHT / 2, d + 1),
-		folder
-	)
+	-- Parts are at most 2048 studs per side, so big maps get the floor and walls in pieces.
+	-- box(name, x0, z0, x1, z1, y, height): a slab covering [x0, x1] x [z0, z1].
+	local function box(name: string, x0: number, z0: number, x1: number, z1: number, y: number, h: number)
+		local nx, nz = math.ceil((x1 - x0) / MAX_PART), math.ceil((z1 - z0) / MAX_PART)
+		local sx, sz = (x1 - x0) / nx, (z1 - z0) / nz
+		for i = 0, nx - 1 do
+			for j = 0, nz - 1 do
+				slab(
+					if nx * nz == 1 then name else `{name}_{i}_{j}`,
+					Vector3.new(sx, h, sz),
+					Vector3.new(x0 + (i + 0.5) * sx, y, z0 + (j + 0.5) * sz),
+					folder
+				)
+			end
+		end
+	end
+	box("Floor", -10, -10, w + 10, d + 10, -1.05, 2)
+	box("WallWest", -2, 0, 0, d, EDGE_WALL_HEIGHT / 2, EDGE_WALL_HEIGHT)
+	box("WallEast", w, 0, w + 2, d, EDGE_WALL_HEIGHT / 2, EDGE_WALL_HEIGHT)
+	box("WallNorth", 0, -2, w, 0, EDGE_WALL_HEIGHT / 2, EDGE_WALL_HEIGHT)
+	box("WallSouth", 0, d, w, d + 2, EDGE_WALL_HEIGHT / 2, EDGE_WALL_HEIGHT)
 	folder.Parent = workspace
 
 	local wants: { [Player]: boolean } = {}

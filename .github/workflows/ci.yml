@@ -58,3 +58,4 @@ jobs:
         run: |
           python tools/mapgen/mapgen.py mapsrc/ww2/test data/ww2/test --check
           python tools/mapgen/mapgen.py mapsrc/ww2/sample data/ww2/sample --check
+          python tools/mapgen/mapgen.py mapsrc/ww2/world data/ww2/world --check

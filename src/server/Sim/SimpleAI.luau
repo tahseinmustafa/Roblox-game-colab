@@ -28,28 +28,56 @@ local function isFront(world: World.World, nation: number, province: number): bo
 	return false
 end
 
+local function atWarWithAnyone(world: World.World, nation: number): boolean
+	for other in world.war[nation] do
+		if World.atWar(world, nation, other) and not world.capitulated[other] then
+			return true
+		end
+	end
+	return false
+end
+
 -- Give orders to every idle division of `nation`.
 function SimpleAI.think(world: World.World, nation: number)
-	if world.capitulated[nation] then
-		return
+	if world.capitulated[nation] or not atWarWithAnyone(world, nation) then
+		return -- nations at peace keep their garrisons where they are
 	end
+	World.withLocations(world, function()
+		SimpleAI._think(world, nation)
+	end)
+end
+
+function SimpleAI._think(world: World.World, nation: number)
 	local crowd: { [number]: number } = {}
+	local idle = {}
 	for _, d in world.divisions do
 		if d.nation == nation then
 			local at = d.path[#d.path] or d.location
 			crowd[at] = (crowd[at] or 0) + 1
+			if #d.path == 0 and not d.retreating then
+				table.insert(idle, d)
+			end
 		end
 	end
-
-	local idle = {}
-	for _, d in world.divisions do
-		if d.nation == nation and #d.path == 0 and not d.retreating then
-			table.insert(idle, d)
-		end
+	if #idle == 0 then
+		return
 	end
 	table.sort(idle, function(a, b)
 		return a.id < b.id
 	end)
+
+	-- Front provinces, in id order (computed once, not per division).
+	local fronts: { number } = {}
+	local isFrontProvince: { [number]: boolean } = {}
+	for id in world.index.map.provinces do
+		if isFront(world, nation, id) then
+			table.insert(fronts, id)
+			isFrontProvince[id] = true
+		end
+	end
+	local function own(p: number): boolean
+		return world.state.controllers[p] == nation
+	end
 
 	for _, d in idle do
 		-- Rested enough to attack?
@@ -68,22 +96,14 @@ function SimpleAI.think(world: World.World, nation: number)
 				continue
 			end
 		end
-		if not isFront(world, nation, d.location) then
-			-- Walk to the least crowded front province within reach.
+		if not isFrontProvince[d.location] and #fronts > 0 then
+			-- Walk to the least crowded front province within reach (one search for all fronts).
+			local hours = Pathing.hoursFrom(world.index, world.rules, d.location, d.stats.speed, own)
 			local target, targetScore = nil, math.huge
-			for id in world.index.map.provinces do
-				if isFront(world, nation, id) then
-					local _, hours = Pathing.find(
-						world.index,
-						world.rules,
-						d.location,
-						id,
-						d.stats.speed,
-						function(p)
-							return world.state.controllers[p] == nation
-						end
-					)
-					local score = hours + 48 * (crowd[id] or 0)
+			for _, id in fronts do
+				local h = hours[id]
+				if h then
+					local score = h + 48 * (crowd[id] or 0)
 					if score < targetScore then
 						target, targetScore = id, score
 					end

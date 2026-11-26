@@ -1,0 +1,371 @@
+--!strict
+--!native
+-- Tiled image renderer for maps bigger than one EditableImage (at most 1024 x 1024 pixels,
+-- Roblox creator-docs, classes/EditableImage.yaml) and than one part
+-- (at most 2048 studs per side). Used for the world map.
+--
+-- Two layers:
+-- * Overview: the whole map at 1 image pixel per OVERVIEW_SCALE map pixels, split into chunks of
+--   at most 2048 studs, slightly below the detail layer. Always present, so the map never has
+--   holes, and cheap in memory.
+-- * Detail: 1:1 tiles of TILE map pixels, created only near the camera focus when the camera is
+--   low enough to see the difference, at most MAX_DETAIL_TILES at a time, one new tile per step.
+--   Far tiles are destroyed to free their memory (editable images have a per-device budget).
+--
+-- Painting is the same as the single-image renderer (RendererImage.luau): fill color per province
+-- from the ID raster, paper grain, borders painted into the image. A SurfaceGui on the Top face
+-- runs its x axis along -Z and its y axis along +X (measured in Studio, playtest #32), so each
+-- image is stored transposed: image pixel (h - 1 - j, i) holds tile pixel (i, j).
+
+local AssetService = game:GetService("AssetService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
+local MapContext = require(script.Parent.MapContext)
+local RendererTypes = require(script.Parent.RendererTypes)
+
+local RendererTiles = {}
+
+local TILE = 512 -- detail tile size in map pixels (image is TILE x TILE)
+local OVERVIEW_SCALE = 4 -- map pixels per overview image pixel
+local MAX_PART_STUDS = 2048
+local MAX_DETAIL_TILES = 12
+local DETAIL_BELOW = 1100 -- camera height (studs) under which detail tiles stream in
+local STEP_SECONDS = 0.2
+local DETAIL_Y, OVERVIEW_Y = -0.1, -0.6 -- top faces at about y = 0 and y = -0.5
+
+local GRAIN = 0.04
+local ALPHA = { sea = 0.35, province = 0.55, coast = 0.85, nation = 0.9 }
+
+type Tile = {
+	x0: number, -- first map pixel column
+	y0: number, -- first map pixel row
+	w: number, -- map pixels covered
+	h: number,
+	scale: number, -- map pixels per image pixel
+	iw: number, -- image size before transposing
+	ih: number,
+	image: EditableImage,
+	part: Part,
+}
+
+-- Returns nil if EditableImage is unavailable.
+function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
+	local width, height = ctx.map.width, ctx.map.height
+	local spp = ctx.studsPerPixel
+	local provinces = ctx.map.provinces
+	local count = #provinces
+	local ids = ctx.raster.ids
+	local owners = ctx.state.owners
+
+	local isSea = table.create(count, false)
+	local fillR, fillG, fillB = table.create(count, 0), table.create(count, 0), table.create(count, 0)
+	local function updateProvince(id: number)
+		local c = ctx:fill(id)
+		fillR[id], fillG[id], fillB[id] = c[1], c[2], c[3]
+		isSea[id] = provinces[id].kind == "sea"
+	end
+	for id = 1, count do
+		updateProvince(id)
+	end
+
+	local KIND_BY_CODE = { "sea", "province", "coast", "nation" }
+	local borderR, borderG, borderB, borderA = {}, {}, {}, {}
+	for code, kind in KIND_BY_CODE do
+		local color = MapStyle.BORDERS[kind :: any].color
+		borderR[code], borderG[code], borderB[code], borderA[code] = color[1], color[2], color[3], ALPHA[kind]
+	end
+
+	-- Border code toward a neighbor (see RendererImage). `coarse` (overview) keeps only coasts
+	-- and nation borders, which stay readable when shrunk.
+	local function borderCode(id: number, other: number, sideOk: boolean, coarse: boolean): number
+		if other == id or other == 0 then
+			return 0
+		end
+		local seaA, seaB = isSea[id], isSea[other]
+		if seaA and seaB then
+			return if sideOk and not coarse then 1 else 0
+		elseif seaA ~= seaB then
+			return if seaA then 0 else 3
+		elseif owners[id] ~= owners[other] then
+			return 4
+		end
+		return if sideOk and not coarse then 2 else 0
+	end
+
+	local function idAt(x: number, y: number): number
+		return buffer.readu16(ids, (y * width + x) * 2)
+	end
+
+	-- Paint image pixels [i0, i1) x [j0, j1) of a tile and upload them.
+	local function paint(tile: Tile, i0: number, j0: number, i1: number, j1: number)
+		local s = tile.scale
+		local coarse = s > 1
+		local half = s // 2
+		local rows, cols = i1 - i0, j1 - j0
+		local region = buffer.create(rows * cols * 4)
+		for j = j0, j1 - 1 do
+			local y = math.min(tile.y0 + j * s + half, height - 1)
+			local column = (j1 - 1 - j) * 4
+			for i = i0, i1 - 1 do
+				local x = math.min(tile.x0 + i * s + half, width - 1)
+				local id = idAt(x, y)
+				local grain = 1 + MapStyle.grain(x, y) * GRAIN
+				local r, g, b = fillR[id] * grain, fillG[id] * grain, fillB[id] * grain
+				local code = 0
+				if x + s < width then
+					code = math.max(code, borderCode(id, idAt(x + s, y), true, coarse))
+				end
+				if y + s < height then
+					code = math.max(code, borderCode(id, idAt(x, y + s), true, coarse))
+				end
+				if x - s >= 0 then
+					code = math.max(code, borderCode(id, idAt(x - s, y), false, coarse))
+				end
+				if y - s >= 0 then
+					code = math.max(code, borderCode(id, idAt(x, y - s), false, coarse))
+				end
+				if code > 0 then
+					local a = borderA[code]
+					r += (borderR[code] - r) * a
+					g += (borderG[code] - g) * a
+					b += (borderB[code] - b) * a
+				end
+				local offset = (i - i0) * cols * 4 + column
+				buffer.writeu8(region, offset, math.clamp(r, 0, 255))
+				buffer.writeu8(region, offset + 1, math.clamp(g, 0, 255))
+				buffer.writeu8(region, offset + 2, math.clamp(b, 0, 255))
+				buffer.writeu8(region, offset + 3, 255)
+			end
+		end
+		tile.image:WritePixelsBuffer(Vector2.new(tile.ih - j1, i0), Vector2.new(cols, rows), region)
+	end
+
+	local root = Instance.new("Folder")
+	root.Name = "TilesRenderer"
+	root.Parent = ctx.root
+
+	local function makeTile(x0: number, y0: number, w: number, h: number, scale: number, y: number): Tile?
+		local iw, ih = math.ceil(w / scale), math.ceil(h / scale)
+		local ok, result = pcall(function()
+			return AssetService:CreateEditableImage({ Size = Vector2.new(ih, iw) })
+		end)
+		if not ok or result == nil then
+			warn(`[map] could not create a map tile image ({result})`)
+			return nil
+		end
+		local image: EditableImage = result
+		local part = Instance.new("Part")
+		part.Name = if scale == 1 then `Tile_{x0}_{y0}` else `Overview_{x0}_{y0}`
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Material = Enum.Material.SmoothPlastic
+		part.Color = MapContext.color3(MapStyle.SEA)
+		part.Size = Vector3.new(w * spp, 0.2, h * spp)
+		part.CFrame = CFrame.new((x0 + w / 2) * spp, y, (y0 + h / 2) * spp)
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Top
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		gui.CanvasSize = Vector2.new(ih, iw)
+		gui.LightInfluence = 0
+		gui.Adornee = part
+		gui.Parent = part
+		local label = Instance.new("ImageLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.ImageContent = Content.fromObject(image)
+		label.Parent = gui
+		local tile: Tile = {
+			x0 = x0,
+			y0 = y0,
+			w = w,
+			h = h,
+			scale = scale,
+			iw = iw,
+			ih = ih,
+			image = image,
+			part = part,
+		}
+		paint(tile, 0, 0, iw, ih)
+		part.Parent = root
+		return tile
+	end
+
+	local function destroyTile(tile: Tile)
+		tile.part:Destroy()
+		tile.image:Destroy()
+	end
+
+	-- Overview chunks.
+	local overview: { Tile } = {}
+	local chunk = math.floor(MAX_PART_STUDS / spp / OVERVIEW_SCALE) * OVERVIEW_SCALE
+	for y0 = 0, height - 1, chunk do
+		for x0 = 0, width - 1, chunk do
+			local tile = makeTile(
+				x0,
+				y0,
+				math.min(chunk, width - x0),
+				math.min(chunk, height - y0),
+				OVERVIEW_SCALE,
+				OVERVIEW_Y
+			)
+			if not tile then
+				for _, t in overview do
+					destroyTile(t)
+				end
+				root:Destroy()
+				return nil
+			end
+			table.insert(overview, tile)
+		end
+	end
+
+	-- Detail tiles near the camera.
+	local detail: { [number]: Tile } = {} -- key = row * columns + column
+	local columns = math.ceil(width / TILE)
+	local rowsCount = math.ceil(height / TILE)
+
+	local function wanted(): { number }
+		local camera = workspace.CurrentCamera
+		local position = camera.CFrame.Position
+		local above = position.Y - DETAIL_Y
+		if above > DETAIL_BELOW then
+			return {}
+		end
+		-- Center on where the camera looks at the map plane (not Camera.Focus: the map camera is
+		-- scriptable and does not set it), with a radius that grows with height.
+		local look = camera.CFrame.LookVector
+		local reach = if look.Y < -0.05 then math.min(above / -look.Y, 1500) else 300
+		local focus = position + look * reach
+		local fx, fz = focus.X / spp, focus.Z / spp
+		local radius = math.clamp(above * 1.6, 300, 1400) / spp
+		local c0 = math.max(0, math.floor((fx - radius) / TILE))
+		local c1 = math.min(columns - 1, math.floor((fx + radius) / TILE))
+		local r0 = math.max(0, math.floor((fz - radius) / TILE))
+		local r1 = math.min(rowsCount - 1, math.floor((fz + radius) / TILE))
+		local keys = {}
+		for r = r0, r1 do
+			for c = c0, c1 do
+				table.insert(keys, r * columns + c)
+			end
+		end
+		-- Nearest first, so the cap drops the far ones.
+		table.sort(keys, function(a: number, b: number): boolean
+			local ax, az = (a % columns + 0.5) * TILE - fx, (a // columns + 0.5) * TILE - fz
+			local bx, bz = (b % columns + 0.5) * TILE - fx, (b // columns + 0.5) * TILE - fz
+			return ax * ax + az * az < bx * bx + bz * bz
+		end)
+		while #keys > MAX_DETAIL_TILES do
+			table.remove(keys)
+		end
+		return keys
+	end
+
+	local elapsed = 0
+	local connection = RunService.Heartbeat:Connect(function(dt: number)
+		elapsed += dt
+		if elapsed < STEP_SECONDS then
+			return
+		end
+		elapsed = 0
+		local keys = wanted()
+		local keep: { [number]: boolean } = {}
+		for _, key in keys do
+			keep[key] = true
+		end
+		for key, tile in detail do
+			if not keep[key] then
+				destroyTile(tile)
+				detail[key] = nil
+			end
+		end
+		-- One new tile per step keeps each frame's painting short.
+		for _, key in keys do
+			if not detail[key] then
+				local c, r = key % columns, key // columns
+				local x0, y0 = c * TILE, r * TILE
+				local tile =
+					makeTile(x0, y0, math.min(TILE, width - x0), math.min(TILE, height - y0), 1, DETAIL_Y)
+				if tile then
+					detail[key] = tile
+				end
+				break
+			end
+		end
+	end)
+
+	-- Repaint the part of `tile` covering map pixels [x0, x1) x [y0, y1).
+	local function repaint(tile: Tile, x0: number, y0: number, x1: number, y1: number)
+		local s = tile.scale
+		local i0 = math.max(0, (x0 - tile.x0) // s)
+		local j0 = math.max(0, (y0 - tile.y0) // s)
+		local i1 = math.min(tile.iw, math.ceil((x1 - tile.x0) / s))
+		local j1 = math.min(tile.ih, math.ceil((y1 - tile.y0) / s))
+		if i1 > i0 and j1 > j0 then
+			paint(tile, i0, j0, i1, j1)
+		end
+	end
+
+	local renderer = { name = "tiles (C)" }
+
+	function renderer.refresh(_: any, changed: { number })
+		if #changed == 0 then
+			return
+		end
+		local minX, minY, maxX, maxY = width, height, 0, 0
+		for _, id in changed do
+			updateProvince(id)
+			local bounds = provinces[id].bounds
+			minX = math.min(minX, math.max(0, bounds[1] - OVERVIEW_SCALE))
+			minY = math.min(minY, math.max(0, bounds[2] - OVERVIEW_SCALE))
+			maxX = math.max(maxX, math.min(width, bounds[3] + OVERVIEW_SCALE))
+			maxY = math.max(maxY, math.min(height, bounds[4] + OVERVIEW_SCALE))
+		end
+		for _, tile in overview do
+			repaint(tile, minX, minY, maxX, maxY)
+		end
+		for _, tile in detail do
+			repaint(tile, minX, minY, maxX, maxY)
+		end
+	end
+
+	function renderer.instanceCount(_: any): number
+		local n = 1 + #overview * 3
+		for _ in detail do
+			n += 3
+		end
+		return n
+	end
+
+	function renderer.destroy(_: any)
+		connection:Disconnect()
+		for _, tile in overview do
+			destroyTile(tile)
+		end
+		for _, tile in detail do
+			destroyTile(tile)
+		end
+		table.clear(detail)
+		root:Destroy()
+	end
+
+	function renderer.alive(_: any): (boolean, string?)
+		if not root:IsDescendantOf(workspace) then
+			return false, "tiles folder left the workspace"
+		end
+		for _, tile in overview do
+			if not tile.part:IsDescendantOf(root) then
+				return false, "an overview tile was removed"
+			end
+		end
+		return true, nil
+	end
+
+	return renderer :: any
+end
+
+return RendererTiles

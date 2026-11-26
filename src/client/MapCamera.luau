@@ -45,6 +45,8 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 	camera.CameraType = Enum.CameraType.Scriptable
 
 	local cfg = Config.Camera
+	-- Big maps may zoom out further, far enough to see about a third of the world map at once.
+	local maxHeight = math.max(cfg.MaxHeight, math.max(worldWidth, worldDepth) * 0.4)
 	local initialHeight = math.clamp(math.max(worldWidth, worldDepth) * 0.75, cfg.MinHeight, cfg.MaxHeight)
 	local self = {
 		focus = Vector2.new(worldWidth / 2, worldDepth / 2),
@@ -61,7 +63,7 @@ function MapCamera.start(worldWidth: number, worldDepth: number): MapCamera
 	end
 
 	local function setHeight(height: number)
-		self.height = math.clamp(height, cfg.MinHeight, cfg.MaxHeight)
+		self.height = math.clamp(height, cfg.MinHeight, maxHeight)
 		local level: ZoomLevel = levelFor(self.height) :: ZoomLevel
 		if level ~= self.zoomLevel then
 			self.zoomLevel = level

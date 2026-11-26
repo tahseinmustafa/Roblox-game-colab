@@ -33,10 +33,10 @@ local remotes = Remotes.get()
 
 -- Land simulation (issues #23 to #29).
 local world = World.new(index, eraPack, state)
-Setup.wars(world, Config.Match.StartWars)
+Setup.wars(world, scenario.wars or Config.Match.StartWars)
 Setup.startingArmies(world, Config.Match.ProvincesPerDivision)
 local units = UnitReplicator.new(world)
-local seats = Setup.newSeats()
+local seats = Setup.newSeats(world, scenario.seatOrder)
 local armies = Armies.new()
 local matchOver = false
 local result: World.MatchResult? = nil

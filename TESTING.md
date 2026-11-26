@@ -101,6 +101,21 @@ Start with 2 players (section 3).
 | G7 | 2 players, both press Walk | Each sees the other's avatar; avatars pass through each other | Avatars block each other or are invisible to the other player |
 | G8 | Press V a few times quickly | Toggles cleanly; WASD walks in ground view and pans in map view | Camera stuck, or WASD does both at once |
 
+### H. 1939 world map (renderer C, tiles)
+Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = "world"` (Rojo syncs it), then press Play. Set it back to `"test"` for sections A to G.
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| H1 | Press Play | The world map appears within about 10 seconds. Output shows `[client] map renderer tiles (C)` | Error in Output, or no map after 20 s |
+| H2 | Look at Europe and the rest of the world | Recognisable coastlines; Germany grey, Britain red, France blue, Soviet Union dark red; provinces smaller in Europe | Map mirrored, rotated, or nations on the wrong continents |
+| H3 | Zoom in (map view) | Within a second the area under the camera sharpens (detail tiles) and borders get crisp. Panning away, new areas sharpen too | Holes in the map, or it stays blurry everywhere |
+| H4 | Zoom all the way out | You see about a third of the world; the map is a bit softer but complete | Camera can't zoom out past Europe, or parts of the map are missing |
+| H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner | Wrong owner, or the outline is on a different province |
+| H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
+| H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
+| H8 | Wait 2 minutes | Germany attacks Poland; Japan fights China; counters move | Nothing moves |
+
+Known limits of this first version: borders are approximate for 1939; with about 1,600 divisions the counters crowd each other when zoomed out (grouping comes later).
+
 ### E. Performance (#11, #12, #17)
 Press F3 to open Stats. For **each renderer** (F2), note:
 - FPS and "worst frame" while sitting still zoomed out, and while panning fast.
@@ -130,3 +145,4 @@ A screenshot or short clip of anything odd helps a lot.
 ## For developers: automated checks
 CI runs these on every push; run them locally after `rokit install`:
 `stylua --check src data tests`, `selene src data`, `lune run tests/run.luau`, `lune run tests/balance.luau`, `rojo build default.project.json -o build.rbxl`.
+World map: `python tools/mapgen/make_world_map.py --fetch CACHE` downloads Natural Earth, `python tools/mapgen/make_world_map.py CACHE mapsrc/ww2/world` rebuilds the source, then `python tools/mapgen/mapgen.py mapsrc/ww2/world data/ww2/world`. `lune run tests/worldbench.luau [days]` measures the server cost of the world scenario (on the cloud machine: about 6 ms per game hour plus 45 ms per AI pass, about 10% of one core at normal speed).

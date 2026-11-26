@@ -25,6 +25,7 @@ local ProvinceClient = require(script.ProvinceClient)
 local Scoreboard = require(script.Scoreboard)
 local RendererImage = require(script.MapView.RendererImage)
 local RendererMeshes = require(script.MapView.RendererMeshes)
+local RendererTiles = require(script.MapView.RendererTiles)
 local RendererTypes = require(script.MapView.RendererTypes)
 local SelectionOutline = require(script.MapView.SelectionOutline)
 local UnitClient = require(script.UnitClient)
@@ -52,10 +53,16 @@ local ctx = MapContext.new(index, state)
 local renderer: RendererTypes.Renderer
 local buildMs = 0
 
+-- Big maps (the world map) only fit the tiled renderer: one editable image is at most 1024 x 1024
+-- and one part at most 2048 studs, and per-province parts would be far too many.
+local bigMap = ctx.map.width > 1024 or ctx.map.height > 1024 or #ctx.map.provinces > 600
+
 local function buildRenderer(kind: string)
 	local started = os.clock()
 	local built: RendererTypes.Renderer? = nil
-	if kind == "image" then
+	if bigMap or kind == "tiles" then
+		built = RendererTiles.new(ctx)
+	elseif kind == "image" then
 		built = RendererImage.new(ctx)
 	end
 	if not built then
@@ -70,8 +77,14 @@ end
 
 buildRenderer(Config.Map.Renderer)
 
+local function kindOf(r: RendererTypes.Renderer): string
+	return if r.name == "meshes (A)" then "meshes" elseif r.name == "tiles (C)" then "tiles" else "image"
+end
+
 local function switchRenderer()
-	local next = if renderer.name == "meshes (A)" then "image" else "meshes"
+	-- Small maps cycle A -> B -> C; big maps only have C, so this just rebuilds it.
+	local order = { meshes = "image", image = "tiles", tiles = "meshes" }
+	local next = order[kindOf(renderer)]
 	renderer:destroy()
 	buildRenderer(next)
 end
@@ -93,7 +106,7 @@ task.spawn(function()
 			if not ctx.root:IsDescendantOf(workspace) then
 				ctx.root.Parent = workspace
 			end
-			local kind = if renderer.name == "meshes (A)" then "meshes" else "image"
+			local kind = kindOf(renderer)
 			pcall(function()
 				renderer:destroy()
 			end)
