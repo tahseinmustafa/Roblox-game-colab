@@ -10,7 +10,7 @@ A grand strategy game for Roblox inspired by Hearts of Iron IV: a gritty map wit
 | Path | Purpose |
 |---|---|
 | `docs/design/` | Game design doc: the agreed plan |
-| `docs/tech/` | How the code works ([map prototype](docs/tech/map-prototype.md)) |
+| `docs/tech/` | How the code works ([map prototype](docs/tech/map-prototype.md), [land sim](docs/tech/land-sim.md)) |
 | `docs/ideas/` | One file per idea; copy `_template.md` |
 | `src/server`, `src/client`, `src/shared` | Luau code, synced into Roblox Studio with Rojo |
 | `data/<era>/` | Era packs (scenarios, nations, generated map data) |
@@ -18,6 +18,9 @@ A grand strategy game for Roblox inspired by Hearts of Iron IV: a gritty map wit
 | `tests/` | Luau unit tests, run with Lune |
 | `assets/` | Models, audio. Large binaries are git-ignored; see `assets/README.md` |
 | Issues | Ideas, bugs, tasks (templates provided) |
+
+## Testing
+**Playtesting in Studio:** follow [TESTING.md](TESTING.md) and tick the boxes in the open `needs-testing` issue ([#32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32)).
 
 ## Setup (code)
 1. Install [Rokit](https://github.com/rojo-rbx/rokit), then run `rokit install` in the repo root. This installs the pinned Rojo, Wally, StyLua, Selene, Lune and luau-lsp.

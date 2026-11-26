@@ -1,0 +1,106 @@
+# Playtesting guide
+
+What needs testing in Roblox Studio right now, how to set it up, and how to report what you see.
+Tick the boxes in the [Playtest issue #32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32) (label `needs-testing`) as you go.
+
+Everything below runs from the branch of PR #21 (`claude/project-thread-ez4k8t`) until it is merged, then from `main`.
+
+## 1. One-time setup (about 10 minutes)
+
+1. **Get the code.** Clone the repo, or in GitHub Desktop: File > Clone repository > `Roblox-game-colab`. Switch to the branch `claude/project-thread-ez4k8t` (after PR #21 is merged, use `main`).
+2. **Install Rokit** (it installs the exact tool versions the project uses). From the [Rokit README](https://github.com/rojo-rbx/rokit#installation):
+   - Windows, in PowerShell: `Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression`
+   - macOS or Linux, in a terminal: `curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash`
+   - Close and reopen the terminal afterwards.
+3. **Install the project tools.** In a terminal inside the repo folder: `rokit install`. If it asks to trust tools, answer yes.
+4. **Install the Rojo plugin for Studio:** run `rojo plugin install` (or get "Rojo" from the Creator Store inside Studio). Restart Studio if it was open.
+
+## 2. Load the game into Studio (every session)
+
+1. In a terminal inside the repo folder run `rojo serve`. Leave it running. It prints that it is listening on port 34872.
+2. Open Roblox Studio and create a new **Baseplate** place. Delete the `Baseplate` part in the Explorer.
+3. Open the **Plugins** tab, click **Rojo**, then **Connect**. The Explorer now shows `ServerScriptService > Server`, `StarterPlayer > StarterPlayerScripts > Client`, `ReplicatedStorage > Shared` and `ReplicatedStorage > Data`.
+4. Code changes on disk sync into Studio automatically while connected. After pulling new commits, just press Play again.
+
+If Connect fails, check that `rojo serve` is still running and that the address in the plugin is `localhost` and port `34872`.
+
+## 3. How to run a test
+
+- **Solo:** press **Play** (F5). You get a nation automatically and the clock starts.
+- **Two players (needed for the multiplayer checks):** open the **Test** tab, in the **Clients and Servers** section set players to **2**, click **Start**. Studio opens a server window and two client windows. Click **Cleanup** (same section) to stop all of them.
+- **Phone screen:** in the **Test** tab click **Device** and pick a phone. Mouse clicks then act as touches.
+- **Output window:** View > Output. Lines starting `[server]` or `[client]` come from our code. Copy any red error lines into your report.
+
+Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** switches the map renderer. Escape clears a unit selection.
+
+## 4. Checks
+
+Each check says what to do, what should happen, and what counts as a fail. Write **pass** or **fail** plus a note.
+
+### A. Map (Phase 1)
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| A1 | Press Play | A coloured map of four fictional nations fills the screen within a few seconds. Output shows `[client] map renderer image (B)` or `meshes (A)` | Error in Output, black screen, or nothing after 10 s |
+| A2 | Press F2 a few times | Map switches between renderer A and B; both look like the same map | One of them is mirrored, rotated, shifted, or has holes |
+| A3 | Pan and zoom around, both renderers | Smooth movement; Output prints zoom level changes (strategic, operational, tactical) | Camera gets stuck, jumps, or goes under the map |
+| A4 | Click a province | A bright outline around exactly that province and an info panel (name, owner, terrain, victory points) | Outline on a different province, or no panel |
+| A5 | Select a land province, press **Dev: next owner** (or G) | It changes colour to the next nation; borders update | No change, or wrong province recolours |
+| A6 | Zoom into a border with renderer A | Province triangles have no gaps or slivers | Visible cracks or missing pieces |
+
+### B. Units (Phase 2, #29)
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| B1 | Press Play | Top-left shows a date (starts 1 Sep 1939) that advances about 1 day every 3 seconds. Top centre says which nation you play. Unit counters (coloured boxes with a symbol, two bars) sit on provinces | No counters, date not moving, or counters not over provinces |
+| B2 | Pan and zoom | Counters stay on their provinces | Counters drift away from the map or sit offset by a fixed amount |
+| B3 | Wait 1 to 2 minutes | AI nations move units; battles show a red pulsing border on counters; land changes colour when taken | Nothing moves after 2 minutes |
+| B4 | Click one of your counters | Yellow outline, message "1 division selected" and buttons Move / Hold front / Attack | Can select another nation's counter, or nothing happens |
+| B5 | With it selected, click a province next to it | It moves there (a yellow line shows its route target) | It does not move |
+| B6 | Drag one of your counters onto a province and let go | Same as B5 | The map pans instead, or nothing happens |
+| B7 | Repeat B4 to B6 in **Device** phone mode (touch) | Same results | Taps do nothing or drag pans the map |
+| B8 | **Symbols** button in the top-right toolbar | Counters switch between NATO symbols and text labels (INF, MOT, TANK...). Bars and counts stay the same | Counters disappear or info changes |
+
+### C. Two players (Phase 2, #29)
+Start with 2 players (section 3).
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| C1 | Look at both client windows | Each plays a different nation (top centre). Both show the same counters in the same places and the same date | Different units or positions between windows |
+| C2 | Order a unit in client 1 | Client 2 sees it move the same way within a second | Client 2 never sees it, or sees it somewhere else |
+| C3 | In client 2, try to select client 1's counters | Nothing happens (you can only order your own) | Client 2 can order client 1's units |
+
+### D. Fronts and arrows (Phase 2, #30)
+| # | Do | Expect | Fail if |
+|---|---|---|---|
+| D1 | Select several of your counters (Shift+click adds), press **Hold front**, click enemy land | A red line appears along the border with that enemy; your units spread out along it | No line, or units bunch up in one place |
+| D2 | Select units, press **Attack**, click an enemy province a few provinces deep | An amber arrow from your border to that province; units gather near the arrow's start and attack along it | No arrow, or units attack elsewhere |
+| D3 | Wait until the target is taken | The arrow disappears and the red front line moves forward | Arrow stays after the target is taken |
+| D4 | In 2-player mode, compare windows | Only the player who made the plan sees its line and arrow | The other player sees your plans |
+
+### E. Performance (#11, #12, #17)
+Press F3 to open Stats. For **each renderer** (F2), note:
+- FPS and "worst frame" while sitting still zoomed out, and while panning fast.
+- Memory MB and build ms.
+- Do this on your PC and, if you can, on a phone (publish to a private place and join from the Roblox app).
+
+## 5. Report results
+
+Comment on [issue #32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32) with this template (copy it):
+
+```
+Tester: <name>   Date: <date>   Device: <PC specs or phone model>
+A1 pass  A2 fail: renderer B is upside down  ...
+B1 ...
+Performance (renderer A): <fps still> / <fps panning>, worst <ms>, memory <MB>, build <ms>
+Performance (renderer B): ...
+Errors from Output: <paste red lines>
+Screenshots: <drag images here>
+```
+
+A screenshot or short clip of anything odd helps a lot.
+
+## Not testable in Studio yet
+- **Focus and research trees (PR #19):** data and rules only; nothing in the game shows them yet. Their automated tests run in CI (`lune run tests/run.luau`), so there is nothing to playtest.
+- Diplomacy, navy, air, production: not built yet. Wars are fixed at start (Red vs Blue, Green vs Yellow).
+
+## For developers: automated checks
+CI runs these on every push; run them locally after `rokit install`:
+`stylua --check src data tests`, `selene src data`, `lune run tests/run.luau`, `lune run tests/balance.luau`, `rojo build default.project.json -o build.rbxl`.
