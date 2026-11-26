@@ -34,7 +34,6 @@ All numbers in these docs are starting guesses for playtesting, not tuned values
 
 ## Open questions
 Marked in the section docs with **Open question**. Summary:
-- **Era scope:** recommendation is WW2 at launch, then Modern, then WW1, with an era-agnostic engine. Not yet decided. See [01](01-overview-and-eras.md#era-scope-and-release-order).
 - **Game name:** "Roblox Game" for now. Candidates in [01](01-overview-and-eras.md#name-ideas).
 - **Second era:** WW1 or Modern?
 - **Generals' names:** real historical or fictional? See [06](06-generals.md).
@@ -46,3 +45,4 @@ Marked in the section docs with **Open question**. Summary:
 | 2026-11-26 | Repo created (private), design plan converted into these docs | Tahsien |
 | 2026-11-26 | Millennium Dawn asset permission confirmed; no written copy needed | Tahsien |
 | 2026-11-26 | Roblox owner account set up and verified | Tahsien |
+| 2026-11-26 | Launch era is WW2; Modern and WW1 stay planned as later updates; engine stays era-agnostic | Tahsien |

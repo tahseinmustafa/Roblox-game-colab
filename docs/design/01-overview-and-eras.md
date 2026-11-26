@@ -33,13 +33,13 @@ Moment-to-moment loop:
 **Capitulation** uses a surrender meter driven by the % of victory-point cities held by the enemy, as in HoI4 but shown as one clear bar. A capitulated player can keep playing as a government-in-exile (controls remaining overseas units) or switch to an AI-free puppet slot, so friends are not out of the match.
 
 ## Era scope and release order
-> **Open question:** era scope is not decided yet. The recommendation below is a proposal.
+**Decided (2026-11-26, Tahsien):** launch with WW2. Modern and WW1 stay planned as later updates.
 
-Recommendation: launch with WW2 only, build the engine era-agnostic, then add Modern and WW1 as later updates. Shipping all three at once roughly triples content work (units, tech trees, maps, balance) for two developers and delays the first playable release.
+The plan: launch with WW2 only, build the engine era-agnostic, then add Modern and WW1 as later updates. Shipping all three at once roughly triples content work (units, tech trees, maps, balance) for two developers and delays the first playable release.
 
 | Option | Pros | Cons | Verdict |
 |---|---|---|---|
-| WW2 first, others later | Matches the HoI4 feel (fronts, rails, naval invasions); one balance pass | MD assets (modern) not usable at launch | Recommended |
+| WW2 first, others later | Matches the HoI4 feel (fronts, rails, naval invasions); one balance pass | MD assets (modern) not usable at launch | Chosen |
 | Modern first | Can use MD-permitted assets early | Needs missiles, drones, nukes, air-dominant combat; further from the HoI4 experience | Second update |
 | All three at once | Big launch pitch | 3x content and balancing; high risk of never shipping | Avoid |
 
