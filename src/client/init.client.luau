@@ -381,6 +381,9 @@ if focusModule and focusModule:IsA("ModuleScript") then
 	panelGui.Name = "FocusUI"
 	panelGui.ResetOnSpawn = false
 	panelGui.DisplayOrder = 5
+	-- Sibling: with the default Global behaviour every label and card (ZIndex 1) drew under
+	-- the panel's own background (ZIndex 10), so the panel read as an empty dark box (#32, I1).
+	panelGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	panelGui.Parent = gui.Parent
 	local created = FocusPanel.new(panelGui, pack, function(kind: string, id: string?)
 		remotes.FocusOrder:FireServer(kind, id)
