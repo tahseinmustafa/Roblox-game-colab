@@ -25,6 +25,7 @@ Not planned at launch: ads (immersive or rewarded video). If added later, reward
 | Extra scenario slots | Pass | 99 R$ | 5 more saved Custom lobby presets |
 | Voice pack (each) | Pass | 149 R$ | Alternative voice set; only once the DIY voice pipeline works ([11](11-art-audio-licensing.md#voice-lines-diy)) |
 | Unit skin | Developer product | 50 to 150 R$ | One camo or model skin for one unit type |
+| Regional counter style (each) | Pass | about 50 R$ | One map-counter style, e.g. Western, Eastern (Soviet-style), Asian. Free for everyone: NATO symbols and Simple text labels, switchable in settings |
 | General portrait / uniform | Developer product | 50 to 100 R$ | Looks only, never skill |
 | Gift a cosmetic | Developer product | Same as item | Sends a shop item to a friend |
 | Season premium track | Developer product | 399 R$ per season | Cosmetics and titles unlocked by playing that season |
@@ -52,6 +53,9 @@ Free players earn cosmetics through match XP and the free season track, so the s
 3. Passes: check ownership on join and after purchase; grant permanent items only after ownership is confirmed (matters for free trials).
 4. All purchase prompts are client UI; all granting is server-side.
 5. Shop opens from the lobby and post-match screen only, never mid-battle.
+
+## Counter styles stay cosmetic
+Unit counter styles (`src/client/MapView/CounterStyles.luau`) only change how the unit-type symbol is drawn and the symbol box colors. Every style must show the same information as the free ones: nation color, unit type, division count, strength and organization bars, battle, retreat and selection states. A paid style is added to the list with its `passId`; the toggle only offers styles whose pass the player owns. Regional style art must be original (no copied national symbol sets or insignia from other games).
 
 ## What we do not sell
 Paid nations, paid generals or traits, paid tech, paid speed-ups, paid manpower or IP, loot boxes or any paid random items (Roblox odds-disclosure and regional rules also apply; see growth.md section 7).

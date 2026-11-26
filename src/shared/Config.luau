@@ -45,6 +45,12 @@ Config.Match = {
 	Speed = 1, -- game speed multiplier, one of Config.Clock.SpeedOptions
 }
 
+Config.Counters = {
+	-- Default unit counter style (src/client/MapView/CounterStyles.luau). Players switch with the
+	-- "Symbols" button; "nato" and "simple" are free, paid regional styles come later.
+	DefaultStyle = "nato",
+}
+
 Config.Dev = {
 	-- Studio only: the server flips a random border province every few seconds, to test replication.
 	RandomOwnerChanges = false,

@@ -13,6 +13,7 @@ local Remotes = require(Shared.Net.Remotes)
 local Scenario = require(Shared.Map.Scenario)
 
 local ArmyControl = require(script.ArmyControl)
+local CounterStyles = require(script.MapView.CounterStyles)
 local BattlePlans = require(script.MapView.BattlePlans)
 local InfoPanel = require(script.InfoPanel)
 local MapCamera = require(script.MapCamera)
@@ -114,7 +115,8 @@ end
 
 local hint = hudLabel("OrderHint", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 8), 15)
 local clock = hudLabel("Clock", Vector2.new(0, 0), UDim2.fromOffset(12, 8), 15)
-local counters = UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance)
+local counters =
+	UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance, Config.Counters.DefaultStyle)
 local army = ArmyControl.new(ctx, index, units, counters, hint)
 BattlePlans.new(ctx, plans, function()
 	return army.nation
@@ -222,6 +224,18 @@ button("Stats", function()
 	overlay:toggle()
 end)
 button("Renderer", switchRenderer)
+
+-- Counter style toggle (cosmetic). Paid styles will check pass ownership confirmed by the server;
+-- until those exist, only the free styles are listed. Kept for this session only for now.
+local function ownsPass(_passId: number): boolean
+	return false
+end
+local symbolsButton: TextButton
+symbolsButton = button(`Symbols: {CounterStyles.byId[counters.styleId].name}`, function()
+	local nextStyle = CounterStyles.nextUsable(counters.styleId, ownsPass)
+	counters:setStyle(nextStyle.id)
+	symbolsButton.Text = `Symbols: {nextStyle.name}`
+end)
 
 -- Studio only: give the selected province to the next nation, to test replication (#15, #16).
 local function devCycleOwner()

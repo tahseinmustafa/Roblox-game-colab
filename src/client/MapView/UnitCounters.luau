@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Schema = require(Shared.Schema)
 local Signal = require(Shared.Signal)
 local UnitCodec = require(Shared.Net.UnitCodec)
+local CounterStyles = require(script.Parent.CounterStyles)
 local MapContext = require(script.Parent.MapContext)
 local UnitClient = require(script.Parent.Parent.UnitClient)
 
@@ -30,6 +31,8 @@ export type UnitCounters = {
 	pressed: Signal.Signal<Group, InputObject>,
 	setSelection: (self: UnitCounters, selected: { [number]: boolean }) -> (),
 	setDragLine: (self: UnitCounters, from: Vector2?, to: Vector2?) -> (),
+	setStyle: (self: UnitCounters, styleId: string) -> (), -- cosmetic only; see CounterStyles
+	styleId: string,
 	destroy: (self: UnitCounters) -> (),
 }
 
@@ -46,79 +49,6 @@ local BATTLE = Color3.fromRGB(220, 60, 50)
 local ORGANIZATION = Color3.fromRGB(110, 190, 90)
 local STRENGTH = Color3.fromRGB(225, 220, 205)
 local ORDER_LINE = Color3.fromRGB(255, 214, 90)
-
-local function line(parent: Instance, name: string, thickness: number, color: Color3): Frame
-	local f = Instance.new("Frame")
-	f.Name = name
-	f.AnchorPoint = Vector2.new(0.5, 0.5)
-	f.BorderSizePixel = 0
-	f.BackgroundColor3 = color
-	f.Size = UDim2.fromOffset(0, thickness)
-	f.Parent = parent
-	return f
-end
-
--- Place a line frame between two points (offsets in its parent).
-local function placeLine(f: Frame, a: Vector2, b: Vector2)
-	local d = b - a
-	local mid = (a + b) / 2
-	f.Position = UDim2.fromOffset(mid.X, mid.Y)
-	f.Size = UDim2.fromOffset(d.Magnitude, f.Size.Y.Offset)
-	f.Rotation = math.deg(math.atan2(d.Y, d.X))
-end
-
--- Draw a NATO-style symbol inside a box frame of size w x h.
-local function drawSymbol(box: Frame, symbol: Schema.UnitSymbol, w: number, h: number)
-	local function cross(scale: number)
-		local cw, ch = w * scale, h * scale
-		local x0, y0 = (w - cw) / 2, (h - ch) / 2
-		placeLine(line(box, "CrossA", 1.5, INK), Vector2.new(x0, y0), Vector2.new(x0 + cw, y0 + ch))
-		placeLine(line(box, "CrossB", 1.5, INK), Vector2.new(x0, y0 + ch), Vector2.new(x0 + cw, y0))
-	end
-	local function oval(sw: number, sh: number)
-		local o = Instance.new("Frame")
-		o.Name = "Oval"
-		o.AnchorPoint = Vector2.new(0.5, 0.5)
-		o.Position = UDim2.fromScale(0.5, 0.5)
-		o.Size = UDim2.fromOffset(sw, sh)
-		o.BackgroundTransparency = 1
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0.5, 0)
-		corner.Parent = o
-		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 1.5
-		stroke.Color = INK
-		stroke.Parent = o
-		o.Parent = box
-	end
-	if symbol == "armor" then
-		oval(w * 0.7, h * 0.55)
-	elseif symbol == "mechanized" then
-		cross(1)
-		oval(w * 0.7, h * 0.55)
-	elseif symbol == "combined" then
-		oval(w * 0.7, h * 0.55)
-		cross(0.55)
-	elseif symbol == "motorized" then
-		cross(1)
-		placeLine(line(box, "Motorized", 1.5, INK), Vector2.new(w / 2, 0), Vector2.new(w / 2, h))
-	elseif symbol == "mountain" then
-		cross(1)
-		local peak = Instance.new("TextLabel")
-		peak.Name = "Mountain"
-		peak.BackgroundTransparency = 1
-		peak.AnchorPoint = Vector2.new(0.5, 1)
-		peak.Position = UDim2.new(0.5, 0, 1, 4)
-		peak.Size = UDim2.fromOffset(12, 12)
-		peak.Font = Enum.Font.GothamBold
-		peak.TextSize = 14
-		peak.TextColor3 = INK
-		peak.Text = "^"
-		peak.Parent = box
-	else
-		cross(1)
-	end
-end
 
 type Counter = {
 	button: TextButton,
@@ -146,8 +76,11 @@ local function bar(parent: Instance, y: number, color: Color3): Frame
 	return fillFrame
 end
 
+local line, placeLine = CounterStyles.line, CounterStyles.placeLine
+
 local function newCounter(
 	parent: Instance,
+	style: CounterStyles.Style,
 	symbol: Schema.UnitSymbol,
 	nationColor: Color3,
 	nation: number
@@ -173,14 +106,15 @@ local function newCounter(
 	box.Name = "Symbol"
 	box.Position = UDim2.fromOffset(4, 4)
 	box.Size = UDim2.fromOffset(26, 18)
-	box.BackgroundColor3 = PAPER
+	local styleInk = Color3.fromRGB(style.ink[1], style.ink[2], style.ink[3])
+	box.BackgroundColor3 = Color3.fromRGB(style.paper[1], style.paper[2], style.paper[3])
 	box.BorderSizePixel = 0
 	local boxStroke = Instance.new("UIStroke")
 	boxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	boxStroke.Thickness = 1
-	boxStroke.Color = INK
+	boxStroke.Color = styleInk
 	boxStroke.Parent = box
-	drawSymbol(box, symbol, 26, 18)
+	style.draw(box, symbol, 26, 18, styleInk)
 	box.Parent = button
 
 	local count = Instance.new("TextLabel")
@@ -211,7 +145,8 @@ function UnitCounters.new(
 	ctx: MapContext.MapContext,
 	unitClient: UnitClient.UnitClient,
 	templates: { [string]: Schema.DivisionTemplate },
-	parent: Instance
+	parent: Instance,
+	styleId: string?
 ): UnitCounters
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "UnitCounters"
@@ -239,9 +174,12 @@ function UnitCounters.new(
 	local self = {
 		gui = gui,
 		groups = {} :: { [string]: Group },
+		styleId = CounterStyles.DEFAULT,
 		pressed = Signal.new() :: Signal.Signal<Group, InputObject>,
 	}
 	local counters: { [string]: Counter } = {}
+	local style = CounterStyles.byId[styleId or ""] or CounterStyles.byId[CounterStyles.DEFAULT]
+	self.styleId = style.id
 	local shown: { [number]: Vector3 } = {} -- smoothed world position per division
 	local selected: { [number]: boolean } = {}
 	local orderLines: { Frame } = {}
@@ -302,7 +240,8 @@ function UnitCounters.new(
 			return existing
 		end
 		local u = unitClient.units[g.ids[1]]
-		local c = newCounter(gui, symbols[u.template] or "infantry", nationColors[g.nation] or INK, g.nation)
+		local c =
+			newCounter(gui, style, symbols[u.template] or "infantry", nationColors[g.nation] or INK, g.nation)
 		c.button.InputBegan:Connect(function(input: InputObject)
 			if
 				input.UserInputType == Enum.UserInputType.MouseButton1
@@ -431,6 +370,19 @@ function UnitCounters.new(
 			placeLine(dragLine, from, to)
 		else
 			dragLine.Visible = false
+		end
+	end
+	-- Switch counter style; counters rebuild next frame with the same information.
+	function counters_.setStyle(_: UnitCounters, id: string)
+		local nextStyle = CounterStyles.byId[id]
+		if not nextStyle or nextStyle == style then
+			return
+		end
+		style = nextStyle
+		counters_.styleId = id
+		for key, counter in counters do
+			counter.button:Destroy()
+			counters[key] = nil
 		end
 	end
 	function counters_.destroy(_: UnitCounters)
