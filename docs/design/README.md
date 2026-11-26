@@ -1,28 +1,47 @@
 # Game design doc
 
-Status: draft. Edit freely; record decisions in the Decisions log.
+Status: draft, converted from the design plan of 2026-11-26. Edit freely; record decisions in the Decisions log below.
+
+Working name: **Roblox Game** (final name is an open question, see [01](01-overview-and-eras.md#name-ideas)).
 
 ## Pillars
-1. Feels like HOI4 (map, fronts, railways, grit) but learnable in minutes.
-2. Combined arms matter: infantry, motorized and armor each have a clear role.
-3. Naval invasions require naval control, not micro.
+1. **Readable depth.** Every system has one main decision, not ten sliders. Tooltips show the math.
+2. **Fronts, not micro.** Players draw fronts and arrows; armies execute. Micro is optional, never required to win.
+3. **Combined arms matter.** Infantry holds, motorized exploits, armor breaks, air and navy decide where breaks are possible.
+4. **Sea control is real.** You cannot invade a coast you do not control.
+5. **Fair progression.** Anything that changes combat is earned in-match, never bought.
+
+## Sections
+| # | Doc | Covers |
+|---|---|---|
+| 01 | [Overview and eras](01-overview-and-eras.md) | Vision, gripes we fix, match structure, era scope, name ideas |
+| 02 | [Map, rails and supply](02-map-and-supply.md) | Provinces, gritty look, supply-lite |
+| 03 | [Land units and combat](03-land-combat.md) | Brigades, combat model, balance targets, orders |
+| 04 | [Navy and naval invasions](04-navy.md) | Fleets, supremacy, one-order invasions |
+| 05 | [Air](05-air.md) | Air regions, missions, air superiority |
+| 06 | [Generals](06-generals.md) | Free generals, XP, traits earned by play |
+| 07 | [Research and doctrines](07-research.md) | Tech branches, doctrines, national focus |
+| 08 | [Light economy](08-economy.md) | Industry, manpower, fuel status, production |
+| 09 | [Multiplayer and diplomacy](09-multiplayer.md) | Lobbies, modes, factions, reconnect |
+| 10 | [UI and onboarding](10-ui-onboarding.md) | Top bar, map modes, touch, tutorial |
+| 11 | [Art, audio and asset licensing](11-art-audio-licensing.md) | Art direction, voice lines, what we may ship |
+| 12 | [Monetization](12-monetization.md) | Non-pay-to-win plan: Robux products, pricing, revenue streams |
+| 13 | [Technical architecture](13-tech-architecture.md) | Server sim, networking, rendering, tooling |
+| 14 | [Roadmap](14-roadmap.md) | Phases, gates, dev split |
+| 15 | [Growth and competitors](15-growth.md) | Placeholder: popularity and competitor research |
+
+All numbers in these docs are starting guesses for playtesting, not tuned values.
 
 ## Open questions
-- **Era scope:** launch one era (WW2, WW1 or modern) and add others in updates, or ship several at once? Suggestion: one era first, since each era needs its own map, units, models and balance.
-- **Game name:** placeholder "roblox-game".
-- **Economy:** no full resource system. Simple alternative (e.g. factories/manpower only)?
-- **Generals:** how are they earned (not bought)?
-
-## Systems (to fill in)
-- Map and provinces
-- Divisions and unit types
-- Combat
-- Naval and invasions
-- Generals and traits
-- Research
-- Multiplayer and match length
-- Audio and voice lines
+Marked in the section docs with **Open question**. Summary:
+- **Era scope:** recommendation is WW2 at launch, then Modern, then WW1, with an era-agnostic engine. Not yet decided. See [01](01-overview-and-eras.md#era-scope-and-release-order).
+- **Game name:** "Roblox Game" for now. Candidates in [01](01-overview-and-eras.md#name-ideas).
+- **Second era:** WW1 or Modern?
+- **Generals' names:** real historical or fictional? See [06](06-generals.md).
+- **Millennium Dawn permission:** which files exactly, and is it in writing? See [11](11-art-audio-licensing.md).
+- **Server size:** 8, 12 or 16 players? See [09](09-multiplayer.md).
 
 ## Decisions log
 | Date | Decision | Who |
 |---|---|---|
+| 2026-11-26 | Repo created (private), design plan converted into these docs | Tahsien |
