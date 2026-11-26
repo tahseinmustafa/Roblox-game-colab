@@ -31,6 +31,7 @@ Working name: **Roblox Game** (final name is an open question, see [01](01-overv
 | 15 | [National focus](15-national-focus.md) | Focus rules, parties, shared tree, crisis focuses |
 | 16 | [Flavor trees for majors](16-focus-trees-majors.md) | Germany, UK, France, Italy; outlines for USSR, US, Japan |
 | 17 | [Research tree](17-research-tree.md) | Shared tech tree, 5 branches, year gates |
+| 18 | [AI nations](18-ai.md) | AI plays every unpicked nation; behaviors, build order |
 | - | [Growth, competitors and monetization research](growth.md) | Competitors, discovery, launch plan, verified subscription terms (PR #18) |
 
 All numbers in these docs are starting guesses for playtesting, not tuned values.
@@ -42,8 +43,8 @@ Marked in the section docs with **Open question**. Summary:
 - **Generals' names:** real historical or fictional? See [06](06-generals.md).
 - **Server size:** 8, 12 or 16 players? See [09](09-multiplayer.md).
 - **Focus tree size:** 12 shared + 16 per major is a guess; tune after a timed playtest. See [15](15-national-focus.md).
-- **Game clock:** 1 second per in-game hour does not fit a 60 to 90 minute 1939 to 1945 match. See [15](15-national-focus.md#timing).
-- **Fascist party label:** check Roblox rules before naming it. See [15](15-national-focus.md#parties).
+- **Victory threshold:** what score ends a match, and is about 50% the right share for allies? See [01](01-overview-and-eras.md#match-phases).
+- **AI strength:** how smart Normal AI should be. See [18](18-ai.md).
 
 ## Decisions log
 | Date | Decision | Who |
@@ -52,3 +53,7 @@ Marked in the section docs with **Open question**. Summary:
 | 2026-11-26 | Millennium Dawn asset permission confirmed; no written copy needed | Tahsien |
 | 2026-11-26 | Roblox owner account set up and verified | Tahsien |
 | 2026-11-26 | Launch era is WW2; Modern and WW1 stay planned as later updates; engine stays era-agnostic | Tahsien |
+| 2026-11-26 | No fixed match length; won on victory points. Puppets' VP count in full, allies' VP count partly (about half, tunable) | Tahsien |
+| 2026-11-26 | Party chosen at Setup; switching later costs political power and money (factory output) | Tahsien |
+| 2026-11-26 | Keep the "Fascist" party label | Tahsien |
+| 2026-11-26 | AI plays every nation no player has picked | Tahsien |

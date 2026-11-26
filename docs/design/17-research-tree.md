@@ -6,7 +6,7 @@ Status: draft proposal (2026-11-26). Expands the branch list in [07](07-research
 - **Same tree for every nation.** Nations differ through focuses ([15](15-national-focus.md), [16](16-focus-trees-majors.md)), not through tech.
 - **Costs time only**, not IP or money. Research does not compete with building units.
 - **3 slots** for everyone. +1 from the democratic party column, +1 from each major's flavor tree, so the maximum is 5 ([07](07-research.md)).
-- **Year gates:** each tech has a year. Researching it before that year adds +50% time per year early (guess).
+- **Year gates:** each tech has a year, checked against the in-game date ([01](01-overview-and-eras.md#core-loop)). Researching it before that year adds +50% time per year early (guess).
 - **Base time** 3 min for 1936 to 1938 techs, 4 min for 1939 to 1941, 5 min for 1942 and later (guess; [07](07-research.md) gives 3 to 6 min).
 - **Each tech does one thing:** unlocks a unit or building, upgrades a unit generation, or changes one rule. Tooltips show the before and after numbers.
 - **No infantry defense techs.** Infantry techs raise attack, piercing and support; this keeps infantry as the cheap line holder, not the best unit ([03](03-land-combat.md#balance-targets)).
@@ -72,4 +72,4 @@ Land, naval and air doctrines (one choice each) stay as written in 07. Doctrines
 
 ## Open questions
 - Should there be a late tier (1944 to 1945: jets, assault rifles, rockets) for long Custom games? Grand Campaign matches may not reach it.
-- Does the year gate use the in-game date? That depends on fixing the game clock note in [15](15-national-focus.md#timing).
+

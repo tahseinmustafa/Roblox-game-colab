@@ -9,15 +9,15 @@ Flavor trees for the majors are in [16](16-focus-trees-majors.md). The research 
 |---|---|---|
 | 1 | Every nation gets one **shared tree** (12 focuses visible per player) that changes its party column by party | All nations playable from day one |
 | 2 | Majors also get a **flavor tree** (16 visible focuses). Launch: Germany, UK, France, Italy. Later: USSR, US, Japan | Identity for the nations most players pick |
-| 3 | Party is picked at Setup (default: historical) and **locked for the match** | Simple; stops players farming every party's tree; factions stay readable |
-| 4 | Focuses cost **time only**. No political power currency | Keeps the light economy of [08](08-economy.md) to IP, manpower and fuel |
+| 3 | Party is picked at Setup (default: historical). **Switching later costs political power and factory output** ([Switching party](#switching-party)) | Decided 2026-11-26 (Tahsien); cost numbers are guesses |
+| 4 | Focuses cost **time only**. Political power ([08](08-economy.md)) is spent on switching party, not on focuses | Keeps focuses simple |
 | 5 | **One focus slot** for everyone. No paid extra slots, no paid speed-ups | Fair progression pillar ([12](12-monetization.md)) |
 | 6 | Every focus has a **visible effect**: a unit, factory, general, war goal, map change or one single modifier | Players should feel each focus within a minute |
 
 Proposal 3 replaces the "pick one of three national focus paths (Industrial, Military, Political)" step in [01](01-overview-and-eras.md#match-phases) with "pick your party".
 
 ## Design rules
-1. **Small.** Shared tree 12 visible focuses, flavor trees 16. A major sees 28 in total and should finish about two thirds of them in a Grand Campaign match. That forces choices.
+1. **Small.** Shared tree 12 visible focuses, flavor trees 16. A major sees 28 in total. Choice pairs, not time, force the decisions, because matches have no fixed length ([01](01-overview-and-eras.md#match-phases)).
 2. **Concrete over percent.** At most one percentage modifier per focus. Prefer unlocks, free units, factories, generals, war goals and map changes.
 3. **No infantry defense stacking.** No focus at launch gives infantry a flat defense or damage-reduction bonus. Defensive focuses give forts, AT, generals or terrain units instead. This protects the "infantry too strong" fix in [03](03-land-combat.md#balance-targets).
 4. **Choices lock.** Each tree has at least one choice pair. Taking one side locks the other for the match.
@@ -35,11 +35,11 @@ Durations are in real minutes, not in-game days, so they do not depend on the ga
 | Crisis focus | 45 s, in its own slot |
 | Repeatable | 3 min |
 
-- Shared tree: about 36 min to finish. Flavor tree: about 48 min. Combined 84 min, so a major in a 60 to 90 minute match ends with roughly 60 to 80% done (guess).
+- Shared tree: about 36 min to finish. Flavor tree: about 48 min. A major needs about 84 min for both; after that, repeatables keep the slot busy (guess).
 - **Blitz mode (1941, 30 min):** each nation starts with its root and the first focus of each column already done.
 - A focus can be cancelled; progress is kept if it is restarted later (guess: keeps 50%).
 
-> **Open question (found while writing this):** [01](01-overview-and-eras.md#match-phases) says 1 real second is about 1 in-game hour and that a 1939 to 1945 match takes 60 to 90 minutes. At 1 second per hour, 1939 to 1945 is about 52,560 seconds, roughly 14.6 hours. One of the two numbers needs to change. Real-minute focus durations avoid depending on it.
+Real-minute durations keep focus pacing the same at any host game speed.
 
 ## Parties
 Four parties. Each gives one identity rule, and swaps the party column of the shared tree.
@@ -47,11 +47,20 @@ Four parties. Each gives one identity rule, and swaps the party column of the sh
 | Party | Identity rule (guess) | Faction access |
 |---|---|---|
 | Democratic | War goal justification takes 2x as long, unless the target is already at war | Allies or a custom faction |
-| Authoritarian (fascist) | War goal justification takes half as long. Democracies can declare war on you without a war goal | Axis or a custom faction |
+| Fascist | War goal justification takes half as long. Democracies can declare war on you without a war goal | Axis or a custom faction |
 | Communist | Manpower pool grows 15% faster | Comintern or a custom faction |
 | Non-aligned | Cannot declare a war first. Non-aggression pacts are instant | Can join any faction, but only once at war |
 
-> **Open question:** the in-game label for the fascist party. Roblox's rules on depicting real-world extremist ideologies should be read before choosing between "Fascist", "Authoritarian" or "Nationalist". I have not checked the current wording of those rules.
+The label "Fascist" is kept (decided 2026-11-26, Tahsien).
+
+## Switching party
+Decided 2026-11-26 (Tahsien): party is chosen at Setup and can be switched later for a cost. Numbers are guesses.
+- **Cost:** 120 political power, plus -25% factory output for 5 min. The design has no money stockpile ([08](08-economy.md)), so lost factory output stands in for a money cost.
+- **Delay:** the new party takes effect 2 min after paying.
+- **Limits:** one switch per 20 min; not allowed while your capital is occupied.
+- **Focuses:** the shared tree's party column and the flavor tree's political column swap. Finished focuses in the old column stop giving ongoing effects; one-shot gains (factories, units, generals) are kept. Switching back restores what you had finished.
+- **Factions:** a nation that switches leaves the Allies, Axis or Comintern if its new party no longer matches. Custom factions keep it.
+- The AI follows the same rules ([18](18-ai.md)).
 
 ## Node types
 | Type | How it works |
@@ -102,7 +111,7 @@ Layout: root, then three columns (Industry, Army, Party), then a capstone. 12 fo
 | Coastal Air Patrols | Aircraft over your home sea zones count 25% more toward naval supremacy ([04](04-navy.md#naval-supremacy)) |
 | Volunteer Corps | You may send up to 2 divisions as volunteers to a faction member at war, even while you are at peace |
 
-**Authoritarian (fascist)**
+**Fascist**
 | Focus | Effect |
 |---|---|
 | Grievance Campaign | War goal justification time a further -30% |

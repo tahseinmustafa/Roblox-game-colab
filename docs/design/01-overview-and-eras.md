@@ -16,7 +16,11 @@ Based on the team's experience with Countryball Conquest WW2 (description from T
 | Tanks need mass and max research | A single armor brigade attached to a division is effective from tech level 1; research adds reliability and specialization, not basic viability ([03](03-land-combat.md)) |
 
 ## Core loop
-The match runs on a game clock (pausable by vote) where 1 real second is about 1 in-game hour at normal speed (tunable). A 1939 to 1945 match targets 60 to 90 minutes; a "Blitz" mode starts in 1941 on a smaller theater for 30 minutes.
+The match runs on a game clock (pausable by vote). At normal speed 1 in-game day takes about 3 real seconds (guess), so one year takes about 18 minutes and 1939 to 1945 about 2 hours. The host can set 0.5x to 3x.
+
+**There is no fixed match length** (decided 2026-11-26, Tahsien). A match lasts as long as the players take and is won on victory points (see End below). The calendar still matters: research year gates use the in-game date ([17](17-research-tree.md)). A "Blitz" mode starts in 1941 on a smaller theater, so it ends sooner under the same rules.
+
+> **Open question:** combat in [03](03-land-combat.md#combat-model-simplified-hoi4) resolves one round per in-game hour. At this clock that is 8 rounds per real second, so the server may need to resolve several hours per round ([13](13-tech-architecture.md)).
 
 Moment-to-moment loop:
 1. Read the map: fronts, supply, enemy intel.
@@ -28,7 +32,7 @@ Moment-to-moment loop:
 - **Setup (2 min):** pick nation and party (default: the historical one). The party sets the national focus tree ([15](15-national-focus.md)).
 - **Buildup (until war):** factories, research, early army. Short for majors, so nobody idles.
 - **War:** fronts form, alliances fight.
-- **End:** victory points (key cities) at the end date, or capitulation of all enemy majors.
+- **End (decided 2026-11-26, Tahsien):** no end date. Each nation scores the victory points (VP) of cities it owns and of its puppets at 100%, plus VP held by its faction allies at a partial share (about 50%, tunable). The match ends when one nation reaches the win threshold (guess: a score of 50% of all VP on the map), when all enemy majors capitulate, or when the host or a majority vote ends it. The highest score wins.
 
 **Capitulation** uses a surrender meter driven by the % of victory-point cities held by the enemy, as in HoI4 but shown as one clear bar. A capitulated player can keep playing as a government-in-exile (controls remaining overseas units) or switch to an AI-free puppet slot, so friends are not out of the match.
 

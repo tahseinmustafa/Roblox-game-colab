@@ -12,13 +12,13 @@ Root, then three columns of 5 (Industry, Military, Political), then a capstone. 
 
 | Major | Launch? | Historical party | Theme |
 |---|---|---|---|
-| Germany | Launch | Authoritarian (fascist) | Mobile warfare that runs short on fuel |
+| Germany | Launch | Fascist | Mobile warfare that runs short on fuel |
 | United Kingdom | Launch | Democratic | Sea control, invasions and the empire |
 | France | Launch | Democratic | Fortress or modern army: one big choice |
-| Italy | Launch | Authoritarian (fascist) | The Mediterranean, and whether to join the war at all |
+| Italy | Launch | Fascist | The Mediterranean, and whether to join the war at all |
 | USSR | Later | Communist | Size, industry moved east, deep defense |
 | United States | Later | Democratic | Late entry, huge industry, amphibious war |
-| Japan | Later | Authoritarian | Carriers, islands and the China front |
+| Japan | Later | Fascist | Carriers, islands and the China front |
 
 ## Germany
 | Focus | Needs | Effect |
@@ -132,7 +132,7 @@ Military column: a player sees Fortified Frontier and Mobile Reserve Doctrine, t
 | Albanian Protectorate | Root | Instant war goal on Albania |
 | Balkan Pressure | Albanian Protectorate | War goal justification against Greece and Yugoslavia -50% |
 | Join the Axis *(choice)* | Balkan Pressure | Instant Axis membership if the Axis exists; Germany's lend-lease to Italy costs no efficiency |
-| Non-Belligerence *(choice)* | Balkan Pressure | For 15 min, democracies need a war goal to declare on Italy (overrides the authoritarian party rule in [15](15-national-focus.md#parties)); +10% IP while at peace |
+| Non-Belligerence *(choice)* | Balkan Pressure | For 15 min, democracies need a war goal to declare on Italy (overrides the fascist party rule in [15](15-national-focus.md#parties)); +10% IP while at peace |
 | **Political (alternative)** | | |
 | Crown Restores the Cabinet | Root | +2 civilian factories; may join the Allies |
 | Adriatic Settlement | Crown Restores the Cabinet | Non-aggression pact auto-offered to Yugoslavia |
@@ -144,7 +144,7 @@ Written in full after launch, once the four launch trees are playtested.
 
 - **USSR (communist):** industry moved east when the west is threatened (factories relocate instead of being captured), mass armor production, a Far East front against Japan, purge-recovery choice (fast army rebuild or keep experienced generals). Faction focus: creates the Comintern.
 - **United States (democratic):** a slow start that speeds up once at war; huge factory focuses gated on being at war; amphibious and carrier focuses for the Pacific; lend-lease hub focuses that help every Allied player.
-- **Japan (authoritarian):** carrier strike groups, island-hopping invasions that need less supremacy near owned islands, a China front choice (push inland or hold the coast), a fuel crisis built in (no oil at home; the Dutch East Indies are the prize).
+- **Japan (fascist):** carrier strike groups, island-hopping invasions that need less supremacy near owned islands, a China front choice (push inland or hold the coast), a fuel crisis built in (no oil at home; the Dutch East Indies are the prize).
 
 ## Open questions
 - Is 16 per major the right size, or should launch majors start at 12 and grow? Tune after the first timed playtest.
