@@ -18,6 +18,7 @@ export type MatchInfo = {
 	winAt: number,
 	winner: number, -- 0 while the match goes on
 	reason: string,
+	wars: { { number } }, -- nation pairs at war
 }
 
 export type Scoreboard = {
@@ -124,12 +125,12 @@ function Scoreboard.new(gui: ScreenGui, index: Scenario.Index, myNation: () -> n
 			)}</b>{status}`
 		end
 		local speedText = if info.paused then "Paused" else `Speed {info.speed}x`
-		footer.Text = `Win at {math.ceil(info.winAt)} VP or when every enemy major surrenders. {speedText}`
+		footer.Text = `Win at {math.ceil(info.winAt)} VP or when every war is over. {speedText}`
 		footer.TextWrapped = true
 		footer.AutomaticSize = Enum.AutomaticSize.Y
 		if info.winner ~= 0 then
 			local winnerName = index.nations[info.winner].name
-			local why = if info.reason == "score" then "on victory points" else "every enemy surrendered"
+			local why = if info.reason == "score" then "on victory points" else "every war is over"
 			banner.Text = if info.winner == me
 				then `Victory! {winnerName} wins ({why})`
 				else `{winnerName} wins the war ({why})`

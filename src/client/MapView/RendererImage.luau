@@ -191,6 +191,17 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		image:Destroy()
 	end
 
+	function renderer.alive(_: any): (boolean, string?)
+		if not part:IsDescendantOf(workspace) then
+			return false, "image part left the workspace"
+		elseif gui.Parent ~= part or label.Parent ~= gui then
+			return false, "surface gui or image label was removed"
+		elseif image.Size.X == 0 then
+			return false, "editable image was released"
+		end
+		return true, nil
+	end
+
 	return renderer :: any
 end
 

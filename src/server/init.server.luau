@@ -74,6 +74,14 @@ end
 
 -- Scoreboard, clock speed and result for everyone (#27). Small table; sent every few game hours.
 local function matchInfo()
+	local wars = {}
+	for a = 1, #index.nations do
+		for b = a + 1, #index.nations do
+			if World.atWar(world, a, b) then
+				table.insert(wars, { a, b })
+			end
+		end
+	end
 	local scores = {}
 	for nation = 1, #index.nations do
 		scores[nation] = if world.capitulated[nation] then 0 else World.score(world, nation)
@@ -91,6 +99,7 @@ local function matchInfo()
 		winAt = world.rules.winScoreShare * totalVictoryPoints,
 		winner = if result then result.winner else 0,
 		reason = if result then result.reason else "",
+		wars = wars,
 	}
 end
 local infoDirty = true
@@ -137,6 +146,10 @@ local function seat(player: Player)
 	player:SetAttribute("Nation", nation or 0)
 	if nation then
 		print(`[server] {player.Name} plays {index.nations[nation].name}`)
+		-- Start on a hold-front plan so an idle player still defends (playtest #32).
+		if #Armies.ofNation(armies, nation) == 0 then
+			Setup.defaultFront(world, armies, nation)
+		end
 	end
 end
 Players.PlayerAdded:Connect(seat)

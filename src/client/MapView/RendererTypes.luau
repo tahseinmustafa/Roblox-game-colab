@@ -8,6 +8,9 @@ export type Renderer = {
 	-- Instances the renderer created (for the performance overlay).
 	instanceCount: (self: Renderer) -> number,
 	destroy: (self: Renderer) -> (),
+	-- False if the renderer's instances were removed by something else (playtest #32: the map
+	-- surface sometimes vanished in multi-window Studio tests). Returns a reason for the log.
+	alive: (self: Renderer) -> (boolean, string?),
 }
 
 return {}

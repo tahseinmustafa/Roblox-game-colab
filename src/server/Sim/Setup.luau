@@ -2,6 +2,7 @@
 -- Match start: starting armies and which nations players control (issue #29).
 -- No Roblox APIs, so it runs headless in Lune.
 
+local Armies = require(script.Parent.Armies)
 local World = require(script.Parent.World)
 
 local Setup = {}
@@ -100,6 +101,36 @@ function Setup.unseat(seats: Seats, player: any)
 		seats.byPlayer[player] = nil
 		seats.byNation[nation] = nil
 	end
+end
+
+-- A player's divisions start on a "hold front" plan against their first enemy (majors first),
+-- so a nation whose player is idle or new still defends its border instead of standing still.
+-- The player can give any other order at once. Returns the army, or nil when not at war.
+function Setup.defaultFront(world: World.World, armies: Armies.Armies, nation: number): Armies.Army?
+	local enemy, enemyMajor = 0, false
+	for other, def in world.index.nations do
+		if World.atWar(world, nation, other) and not world.capitulated[other] then
+			local major = def.major ~= false
+			if enemy == 0 or (major and not enemyMajor) then
+				enemy, enemyMajor = other, major
+			end
+		end
+	end
+	if enemy == 0 then
+		return nil
+	end
+	local ids = {}
+	for id, d in world.divisions do
+		if d.nation == nation and not d.retreating then
+			table.insert(ids, id)
+		end
+	end
+	if #ids == 0 then
+		return nil
+	end
+	local army = Armies.assign(armies, nation, ids, enemy, 0)
+	Armies.think(armies, world)
+	return army
 end
 
 return Setup

@@ -162,6 +162,17 @@ function RendererMeshes.new(ctx: MapContext.MapContext): RendererTypes.Renderer
 		folder:Destroy()
 	end
 
+	function renderer.alive(_: any): (boolean, string?)
+		if not folder:IsDescendantOf(workspace) then
+			return false, "renderer folder left the workspace"
+		end
+		local first = provinceParts[1] and provinceParts[1][1]
+		if first and not first:IsDescendantOf(folder) then
+			return false, "province parts were removed"
+		end
+		return true, nil
+	end
+
 	return renderer :: any
 end
 

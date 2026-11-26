@@ -226,7 +226,7 @@ return function(t, loader)
 		t.eq(World.score(puppetWorld, 1), 10)
 	end)
 
-	t.test("no winner at the start; capitulation of all enemy majors wins", function()
+	t.test("no winner at the start; the match ends when every war is over", function()
 		local world, index = newWorld("test")
 		local red, blu = index.nationIndexByTag.RED, index.nationIndexByTag.BLU
 		World.declareWar(world, red, blu)
@@ -234,8 +234,19 @@ return function(t, loader)
 		world.capitulated[blu] = true
 		local result = World.matchResult(world)
 		t.ok(result, "match over")
-		t.eq(result.winner, red)
-		t.eq(result.reason, "enemies capitulated")
+		t.eq(result.reason, "wars over")
+		t.ok(not world.capitulated[result.winner], "winner still standing")
+	end)
+
+	t.test("one war ending does not end the match while another goes on", function()
+		local world, index = newWorld("test")
+		local n = index.nationIndexByTag
+		World.declareWar(world, n.RED, n.BLU)
+		World.declareWar(world, n.GRN, n.YEL)
+		world.capitulated[n.YEL] = true
+		t.eq(World.matchResult(world), nil, "RED and BLU still fighting")
+		world.capitulated[n.BLU] = true
+		t.ok(World.matchResult(world), "all wars over")
 	end)
 
 	t.test("conquest on the sample map wins the match", function()

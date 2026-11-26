@@ -255,7 +255,7 @@ function World.score(world: World, nation: number): number
 	return score
 end
 
-export type MatchResult = { winner: number, reason: "score" | "enemies capitulated", scores: { number } }
+export type MatchResult = { winner: number, reason: "score" | "wars over", scores: { number } }
 
 -- Returns the result once a nation has won, or nil while the match goes on.
 function World.matchResult(world: World): MatchResult?
@@ -274,26 +274,34 @@ function World.matchResult(world: World): MatchResult?
 	if total > 0 and bestScore >= world.rules.winScoreShare * total then
 		return { winner = best, reason = "score", scores = scores }
 	end
-	-- A nation whose enemy majors have all capitulated wins (highest score among them).
+	-- Otherwise the match ends once some nation has capitulated and no war is left between
+	-- nations still standing: one war ending while another goes on does not end the match
+	-- (playtest #32). The highest score among standing nations wins.
+	local anyCapitulated = false
+	for nation = 1, #world.index.nations do
+		if world.capitulated[nation] then
+			anyCapitulated = true
+			break
+		end
+	end
+	if not anyCapitulated then
+		return nil
+	end
 	local winner, winnerScore = 0, -1
 	for nation = 1, #world.index.nations do
-		if not world.capitulated[nation] and world.overlord[nation] == nil then
-			local enemies, standing = 0, 0
-			for other, def in world.index.nations do
-				if World.atWar(world, nation, other) and def.major ~= false then
-					enemies += 1
-					if not world.capitulated[other] then
-						standing += 1
-					end
+		if not world.capitulated[nation] then
+			for other = nation + 1, #world.index.nations do
+				if not world.capitulated[other] and World.atWar(world, nation, other) then
+					return nil -- a war is still being fought
 				end
 			end
-			if enemies > 0 and standing == 0 and scores[nation] > winnerScore then
+			if world.overlord[nation] == nil and scores[nation] > winnerScore then
 				winner, winnerScore = nation, scores[nation]
 			end
 		end
 	end
 	if winner > 0 then
-		return { winner = winner, reason = "enemies capitulated", scores = scores }
+		return { winner = winner, reason = "wars over", scores = scores }
 	end
 	return nil
 end

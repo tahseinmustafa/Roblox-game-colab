@@ -30,7 +30,7 @@ design's balance targets, and a 30-day AI war on the test theater. All numbers a
 
 ## Clock and match end
 - `Config.Clock.HoursPerSecond = 8`: about 3 real seconds per in-game day, so 1939 to 1945 takes about 2 hours (docs/design/01, PR #19). The server runs that many `World.step` calls per second. The balance report measures the cost: about 1.5 ms of server time per real second on the test theater with about 50 divisions (measured in Lune, not on Roblox servers), so one combat round per in-game hour looks affordable.
-- No end date. `World.score` counts the VP a nation holds, its puppets' VP in full and its allies' VP at `allyScoreShare` (0.5). `World.matchResult` ends the match at `winScoreShare` (50%) of all VP, or when every enemy major has capitulated. "Holds" means controls, so captures count during the war.
+- No end date. `World.score` counts the VP a nation holds, its puppets' VP in full and its allies' VP at `allyScoreShare` (0.5). `World.matchResult` ends the match at `winScoreShare` (50%) of all VP, or once a nation has capitulated and no war is left between standing nations (the highest score then wins; one war ending while another goes on does not end the match). "Holds" means controls, so captures count during the war.
 
 ## Tuning notes
 - **Motorized** was too weak at equal cost (infantry fields twice the divisions per IP and rotates fresh ones in). Its soft attack is now 16 per brigade, so it holds against infantry at equal cost and attacks at least as well as infantry does. It keeps its 2x speed. Tunable in `data/ww2/Units.luau`.

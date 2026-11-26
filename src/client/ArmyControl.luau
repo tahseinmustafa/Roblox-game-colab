@@ -1,9 +1,10 @@
 --!strict
--- Selecting and ordering divisions (issues #29, #30). Tap a counter to select it (Shift adds on
--- PC), then tap a province to move there; or drag a counter onto a province. With divisions
--- selected, "Hold front" then a tap on enemy land makes them an army holding the front against
--- that nation; "Attack" then a tap on an enemy province adds an offensive arrow to it. Tap a
--- selected counter again, or press Escape, to deselect. The client only sends intents.
+-- Selecting and ordering divisions (issues #29, #30). Tap a counter to select it (Shift, or the
+-- "Add units" button on touch, adds to the selection), then tap a province to move there; or drag
+-- a counter onto a province. With divisions selected, "Hold front" then a tap on enemy land makes
+-- them an army holding the front against that nation; "Attack" then a tap on an enemy province
+-- adds an offensive arrow to it. Tap a selected counter again, press "Clear", or press X or
+-- Backspace to deselect (Escape belongs to the Roblox menu). The client only sends intents.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,6 +27,8 @@ export type ArmyControl = {
 	-- Called for a tap on the map. Returns true if it became a move order.
 	tapProvince: (self: ArmyControl, province: number) -> boolean,
 	clear: (self: ArmyControl) -> (),
+	-- Wars as nation pairs, from the match info, so bad Hold front / Attack taps get feedback.
+	setWars: (self: ArmyControl, wars: { { number } }) -> (),
 }
 
 local ArmyControl = {}
@@ -51,11 +54,16 @@ function ArmyControl.new(
 		selected = {} :: { [number]: boolean },
 	}
 
-	-- Plan buttons under the hint, shown while divisions are selected.
+	local adding = false -- touch-friendly "Add units" toggle, same as holding Shift
+	local enemies: { [number]: boolean } = {}
+	local notice: string? = nil -- one-off feedback shown in the hint until the next change
+	local noticeToken = 0
+
+	-- Plan buttons just above the hint (bottom center), shown while divisions are selected.
 	local bar = Instance.new("Frame")
 	bar.Name = "PlanButtons"
-	bar.AnchorPoint = Vector2.new(0.5, 0)
-	bar.Position = UDim2.new(0.5, 0, 0, 44)
+	bar.AnchorPoint = Vector2.new(0.5, 1)
+	bar.Position = UDim2.new(0.5, 0, 1, -54)
 	bar.Size = UDim2.fromOffset(0, 40)
 	bar.AutomaticSize = Enum.AutomaticSize.X
 	bar.BackgroundTransparency = 1
@@ -84,12 +92,16 @@ function ArmyControl.new(
 		bar.Visible = n > 0
 		if n == 0 then
 			self.mode = "move"
+			adding = false
 		end
 		for mode, b in modeButtons do
-			b.BackgroundColor3 = if mode == self.mode then ACTIVE_COLOR else IDLE_COLOR
+			local active = if mode == "add" then adding else mode == self.mode
+			b.BackgroundColor3 = if active then ACTIVE_COLOR else IDLE_COLOR
 		end
 		local divisions = `{n} division{if n == 1 then "" else "s"}`
-		if self.nation == 0 then
+		if notice then
+			hint.Text = notice
+		elseif self.nation == 0 then
 			hint.Text = "Spectating: every nation is taken"
 		elseif n == 0 then
 			hint.Text = `Playing {index.nations[self.nation].name}. Tap one of your counters to select it.`
@@ -102,7 +114,7 @@ function ArmyControl.new(
 		end
 	end
 
-	local function modeButton(mode: Mode, text: string, order: number)
+	local function modeButton(mode: Mode | "add" | "clear", text: string, order: number)
 		local b = Instance.new("TextButton")
 		b.LayoutOrder = order
 		b.Size = UDim2.fromOffset(0, 40)
@@ -121,7 +133,15 @@ function ArmyControl.new(
 		corner.CornerRadius = UDim.new(0, 6)
 		corner.Parent = b
 		b.Activated:Connect(function()
-			self.mode = mode
+			notice = nil
+			if mode == "add" then
+				adding = not adding
+			elseif mode == "clear" then
+				table.clear(self.selected)
+				counters:setSelection(self.selected)
+			else
+				self.mode = mode :: Mode
+			end
 			refreshHint()
 		end)
 		b.Parent = bar
@@ -130,6 +150,22 @@ function ArmyControl.new(
 	modeButton("move", "Move", 1)
 	modeButton("front", "Hold front", 2)
 	modeButton("offensive", "Attack", 3)
+	modeButton("add", "Add units", 4)
+	modeButton("clear", "Clear", 5)
+
+	-- Show a short message in the hint for a few seconds.
+	local function tell(message: string)
+		notice = message
+		noticeToken += 1
+		local token = noticeToken
+		refreshHint()
+		task.delay(4, function()
+			if noticeToken == token then
+				notice = nil
+				refreshHint()
+			end
+		end)
+	end
 
 	local function setSelected(ids: { number }, add: boolean)
 		if not add then
@@ -209,7 +245,8 @@ function ArmyControl.new(
 			end
 			return
 		end
-		local additive = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+		local additive = adding
+			or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 			or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
 		local allSelected = true
 		for _, id in group.ids do
@@ -228,7 +265,7 @@ function ArmyControl.new(
 	end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if not processed and input.KeyCode == Enum.KeyCode.Escape then
+		if not processed and (input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.Backspace) then
 			setSelected({}, false)
 		end
 	end)
@@ -247,9 +284,22 @@ function ArmyControl.new(
 		end
 	end)
 
+	local lastWars: { { number } } = {}
+	local function readEnemies()
+		table.clear(enemies)
+		for _, pair in lastWars do
+			if pair[1] == self.nation then
+				enemies[pair[2]] = true
+			elseif pair[2] == self.nation then
+				enemies[pair[1]] = true
+			end
+		end
+	end
+
 	local function readNation()
 		local value = player:GetAttribute("Nation")
 		self.nation = if typeof(value) == "number" then value else 0
+		readEnemies()
 		setSelected({}, false)
 	end
 	player:GetAttributeChangedSignal("Nation"):Connect(readNation)
@@ -265,9 +315,22 @@ function ArmyControl.new(
 			return sendMove(ids, province)
 		end
 		local p = index.map.provinces[province]
-		if #ids == 0 or not p or p.kind ~= "land" then
+		if #ids == 0 or not p then
 			return false
 		end
+		local holder = ctx.state.controllers[province]
+		if p.kind ~= "land" then
+			tell("That is sea. Tap land held by a nation you are at war with.")
+			return true
+		elseif holder == self.nation then
+			tell("That is your own land. Tap a province held by an enemy.")
+			return true
+		elseif not enemies[holder] then
+			local name = if index.nations[holder] then index.nations[holder].name else "That nation"
+			tell(`You are not at war with {name}. Tap a province held by an enemy.`)
+			return true
+		end
+		notice = nil
 		remotes.OrderArmy:FireServer(ids, self.mode, province)
 		self.mode = "move"
 		refreshHint()
@@ -275,6 +338,10 @@ function ArmyControl.new(
 	end
 	function control.clear(_: ArmyControl)
 		setSelected({}, false)
+	end
+	function control.setWars(_: ArmyControl, wars: { { number } })
+		lastWars = wars
+		readEnemies()
 	end
 	return control :: ArmyControl
 end

@@ -31,7 +31,7 @@ If Connect fails, check that `rojo serve` is still running and that the address 
 - **Phone screen:** in the **Test** tab click **Device** and pick a phone. Mouse clicks then act as touches.
 - **Output window:** View > Output. Lines starting `[server]` or `[client]` come from our code. Copy any red error lines into your report.
 
-Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** switches the map renderer. **Pause** and **Speed** (Studio only, for testing) control the game clock. Escape clears a unit selection.
+Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** switches the map renderer. **Pause** and **Speed** (Studio only, for testing) control the game clock. **X**, Backspace or the **Clear** button clears a unit selection (Escape opens the Roblox menu, so it is not used).
 
 ## 4. Checks
 
@@ -46,34 +46,38 @@ Each check says what to do, what should happen, and what counts as a fail. Write
 | A4 | Click a province | A bright outline around exactly that province and an info panel (name, owner, terrain, victory points) | Outline on a different province, or no panel |
 | A5 | Select a land province, press **Dev: next owner** (or G) | It changes colour to the next nation; borders update | No change, or wrong province recolours |
 | A6 | Zoom into a border with renderer A | Province triangles have no gaps or slivers | Visible cracks or missing pieces |
+| A7 | 2 players: move and click between the client windows for a minute | The map stays visible. If it ever vanishes, it comes back within 2 seconds and Output shows `[client] map renderer ... lost (...)`; copy that line into the report | Map vanishes and stays gone |
 
 ### B. Units (Phase 2, #29)
 | # | Do | Expect | Fail if |
 |---|---|---|---|
-| B1 | Press Play | Top-left shows a date (starts 1 Sep 1939) that advances about 1 day every 3 seconds. Top centre says which nation you play. Unit counters (coloured boxes with a symbol, two bars) sit on provinces | No counters, date not moving, or counters not over provinces |
+| B1 | Press Play | Top-left shows a date (starts 1 Sep 1939) that advances about 1 day every 3 seconds. The hint at the bottom centre says which nation you play. Unit counters (coloured boxes with a symbol, two bars) sit on provinces | No counters, date not moving, or counters not over provinces |
 | B2 | Pan and zoom | Counters stay on their provinces | Counters drift away from the map or sit offset by a fixed amount |
 | B3 | Wait 1 to 2 minutes | AI nations move units; battles show a red pulsing border on counters; land changes colour when taken | Nothing moves after 2 minutes |
-| B4 | Click one of your counters | Yellow outline, message "1 division selected" and buttons Move / Hold front / Attack | Can select another nation's counter, or nothing happens |
+| B4 | Click one of your counters | Yellow outline, message "1 division selected" at the bottom and buttons Move / Hold front / Attack / Add units / Clear above it | Can select another nation's counter, or nothing happens |
 | B5 | With it selected, click a province next to it | It moves there (a yellow line shows its route target) | It does not move |
 | B6 | Drag one of your counters onto a province and let go | Same as B5 | The map pans instead, or nothing happens |
 | B7 | Repeat B4 to B6 in **Device** phone mode (touch) | Same results | Taps do nothing or drag pans the map |
 | B8 | **Symbols** button in the top-right toolbar | Counters switch between NATO symbols and text labels (INF, MOT, TANK...). Bars and counts stay the same | Counters disappear or info changes |
+| B9 | Narrow the window (or use a phone device) | The bottom hint and the order buttons do not overlap the toolbar, scores or province panel | Text sits under buttons |
 
 ### C. Two players (Phase 2, #29)
 Start with 2 players (section 3).
 | # | Do | Expect | Fail if |
 |---|---|---|---|
-| C1 | Look at both client windows | Each plays a different nation (top centre). Both show the same counters in the same places and the same date | Different units or positions between windows |
+| C1 | Look at both client windows | Each plays a different nation (bottom hint). Both show the same counters in the same places and the same date | Different units or positions between windows |
 | C2 | Order a unit in client 1 | Client 2 sees it move the same way within a second | Client 2 never sees it, or sees it somewhere else |
 | C3 | In client 2, try to select client 1's counters | Nothing happens (you can only order your own) | Client 2 can order client 1's units |
 
 ### D. Fronts and arrows (Phase 2, #30)
 | # | Do | Expect | Fail if |
 |---|---|---|---|
-| D1 | Select several of your counters (Shift+click adds), press **Hold front**, click enemy land | A red line appears along the border with that enemy; your units spread out along it | No line, or units bunch up in one place |
+| D1 | Select several of your counters (Shift+click adds; on touch press **Add units** first, then tap counters), press **Hold front**, click enemy land | A red line appears along the border with that enemy; your units spread out along it | No line, or units bunch up in one place |
 | D2 | Select units, press **Attack**, click an enemy province a few provinces deep | An amber arrow from your border to that province; units gather near the arrow's start and attack along it | No arrow, or units attack elsewhere |
 | D3 | Wait until the target is taken | The arrow disappears and the red front line moves forward | Arrow stays after the target is taken |
 | D4 | In 2-player mode, compare windows | Only the player who made the plan sees its line and arrow | The other player sees your plans |
+| D5 | Select units, press **Attack**, click your own land, then the sea, then a neutral nation | Each time the bottom hint explains why (own land / sea / not at war) for a few seconds | Nothing happens and no message |
+| D6 | Play solo and do nothing for 2 minutes at 1x | Your units start on a "hold front" plan (red line on your enemy border) and defend; your nation is still standing after day 10 | Your nation collapses in the first days while you are idle |
 
 ### F. Scoreboard, speed and winning (#27)
 | # | Do | Expect | Fail if |
@@ -82,7 +86,7 @@ Start with 2 players (section 3).
 | F2 | Watch while land changes hands | Scores update within a second or two of a capture | Scores never change |
 | F3 | Press **Pause**, then **Resume** | The date stops, units stop; Resume starts them again. The panel says "Paused" | Date keeps moving while paused |
 | F4 | Press **Speed** a few times | Cycles 0.5x, 1x, 2x, 3x; the date moves faster or slower to match | Speed text changes but the date does not |
-| F5 | Leave it running at 3x (about 1 minute) | In headless runs a nation surrenders around day 27 and a banner says who won. Your own orders can change who and when | No banner after a nation shows "surrendered" with all its enemies down |
+| F5 | Leave it running at 3x (a few minutes) | The match ends only when a nation reaches the "Win at" VP, or when every war is over (one war ending while the other goes on does **not** end it). Then a banner says who won | Banner while two nations are still at war |
 | F6 | 2 players: press Speed in either client | Both clients show the same speed and date. (Pause and Speed are Studio-only test tools; live PvP matches never show them) | Clients disagree on speed or date |
 
 ### G. Ground view: walking on the map (prototype, docs/design/19-ground-view.md)

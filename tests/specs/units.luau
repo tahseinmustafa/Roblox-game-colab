@@ -205,4 +205,53 @@ return function(t, loader)
 		end
 		t.eq(Setup.seat(world, seats, "late"), nil, "spectator when every nation is taken")
 	end)
+
+	t.test("a seated player starts on a hold-front plan and still defends when idle", function()
+		local world, index = newWorld("test")
+		local Armies = loader.get("ServerScriptService.Server.Sim.Armies")
+		Setup.wars(world, { { "RED", "BLU" }, { "GRN", "YEL" } })
+		Setup.startingArmies(world, 2)
+		local seats, armies = Setup.newSeats(), Armies.new()
+		local me = Setup.seat(world, seats, "idle")
+		local army = Setup.defaultFront(world, armies, me)
+		t.ok(army, "front army created")
+		local mine = 0
+		for _, d in world.divisions do
+			if d.nation == me then
+				mine += 1
+			end
+		end
+		t.eq(#army.divisions, mine, "every division is on the front")
+		t.ok(World.atWar(world, me, army.enemy), "against an enemy")
+		-- Ten days with the AI on every other nation and no input from the player.
+		local survivedTo = 0
+		for hour = 0, 10 * 24 - 1 do
+			if hour % 6 == 0 then
+				for nation = 1, #index.nations do
+					if nation ~= me then
+						SimpleAI.think(world, nation)
+					end
+				end
+			end
+			if hour % 2 == 0 then
+				Armies.think(armies, world)
+			end
+			World.step(world)
+			if world.capitulated[me] then
+				break
+			end
+			survivedTo = hour
+		end
+		t.ok(
+			not world.capitulated[me],
+			`idle player's nation still standing after 10 days (fell at hour {survivedTo})`
+		)
+		local peace = Setup.newSeats()
+		local calm = newWorld("test")
+		t.eq(
+			Setup.defaultFront(calm, Armies.new(), Setup.seat(calm, peace, "x")),
+			nil,
+			"no plan when not at war"
+		)
+	end)
 end

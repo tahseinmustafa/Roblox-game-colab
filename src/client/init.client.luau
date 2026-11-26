@@ -76,6 +76,32 @@ local function switchRenderer()
 	buildRenderer(next)
 end
 
+-- Watchdog (playtest #32): in multi-window Studio tests the map surface sometimes vanished until
+-- the renderer was rebuilt. Log why and rebuild the same renderer, so the next test shows the cause.
+task.spawn(function()
+	while true do
+		task.wait(2)
+		local called, ok, reason = pcall(renderer.alive, renderer)
+		if not called then
+			ok, reason = false, tostring(ok)
+		end
+		if not ok then
+			local camera = workspace.CurrentCamera
+			warn(
+				`[client] map renderer {renderer.name} lost ({reason}); rebuilding. Camera {camera.CameraType.Name} at {camera.CFrame.Position}`
+			)
+			if not ctx.root:IsDescendantOf(workspace) then
+				ctx.root.Parent = workspace
+			end
+			local kind = if renderer.name == "meshes (A)" then "meshes" else "image"
+			pcall(function()
+				renderer:destroy()
+			end)
+			buildRenderer(kind)
+		end
+	end
+end)
+
 -- Camera and selection ------------------------------------------------------------------------
 
 local camera = MapCamera.start(index.map.width * ctx.studsPerPixel, index.map.height * ctx.studsPerPixel)
@@ -116,7 +142,8 @@ local function hudLabel(name: string, anchor: Vector2, position: UDim2, textSize
 	return l
 end
 
-local hint = hudLabel("OrderHint", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, 8), 15)
+-- Bottom center, clear of the toolbar (top right), scores (top left) and province panel.
+local hint = hudLabel("OrderHint", Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -12), 15)
 local clock = hudLabel("Clock", Vector2.new(0, 0), UDim2.fromOffset(12, 8), 15)
 local counters =
 	UnitCounters.new(ctx, units, eraPack.templates, gui.Parent :: Instance, Config.Counters.DefaultStyle)
@@ -126,6 +153,9 @@ BattlePlans.new(ctx, plans, function()
 end)
 local scoreboard = Scoreboard.new(gui, index, function()
 	return army.nation
+end)
+scoreboard.changed:connect(function(info: Scoreboard.MatchInfo)
+	army:setWars(info.wars or {})
 end)
 
 -- Game date from the scenario start date and the server's game hour.
