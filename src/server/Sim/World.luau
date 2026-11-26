@@ -360,7 +360,7 @@ function World.step(world: World)
 				{ division = d, river = false, strained = World.supplyStatus(world, d) == "strained" }
 			)
 		end
-		local terrain = index.map.provinces[province].terrain
+		local terrain: Schema.Terrain = index.map.provinces[province].terrain :: Schema.Terrain
 		local attackFront, defendFront = Combat.resolveHour(rules, terrain, attackers, defenders)
 		for _, p in attackFront do
 			world.inBattle[p.division.id] = province
