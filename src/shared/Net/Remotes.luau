@@ -1,0 +1,53 @@
+--!strict
+-- RemoteEvents shared by server and client. The server creates them; clients wait for them.
+-- Clients only ever send intents. The server validates every intent before acting.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local FOLDER_NAME = "Net"
+
+local NAMES = {
+	"ClientReady", -- client -> server: listeners are connected, send me a snapshot
+	"Snapshot", -- server -> one client: buffer (ProvinceCodec snapshot)
+	"Deltas", -- server -> all clients: buffer (ProvinceCodec deltas), once per tick with changes
+	"DevSetOwner", -- client -> server: (provinceId, nationIndex); honored only in Studio
+}
+
+export type Remotes = {
+	ClientReady: RemoteEvent,
+	Snapshot: RemoteEvent,
+	Deltas: RemoteEvent,
+	DevSetOwner: RemoteEvent,
+}
+
+local Remotes = {}
+
+function Remotes.get(): Remotes
+	local folder: Instance
+	if RunService:IsServer() then
+		local existing = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+		if existing then
+			folder = existing
+		else
+			folder = Instance.new("Folder")
+			folder.Name = FOLDER_NAME
+			for _, name in NAMES do
+				local remote = Instance.new("RemoteEvent")
+				remote.Name = name
+				remote.Parent = folder
+			end
+			folder.Parent = ReplicatedStorage
+		end
+	else
+		folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
+	end
+
+	local result = {}
+	for _, name in NAMES do
+		result[name] = folder:WaitForChild(name)
+	end
+	return result :: any
+end
+
+return Remotes
