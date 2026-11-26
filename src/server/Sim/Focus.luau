@@ -38,6 +38,7 @@ export type View = {
 	progress: number,
 	total: number,
 	partyLocked: boolean,
+	running: boolean?, -- false while the clock is stopped (Studio pause, match over)
 }
 
 local Focus = {}

@@ -64,7 +64,9 @@ local function sendFocus(player: Player)
 		return
 	end
 	focusSent[player] = focuses.nations[nation].version
-	remotes.Focus:FireClient(player, Focus.view(focuses, nation))
+	local view = Focus.view(focuses, nation)
+	view.running = not (matchOver or paused)
+	remotes.Focus:FireClient(player, view)
 end
 
 PlayerSettings.start(remotes.Settings)
@@ -150,6 +152,10 @@ remotes.SetSpeed.OnServerEvent:Connect(function(player: Player, value: unknown)
 		return
 	end
 	infoDirty = true
+	-- Focus progress stops with the clock: tell panels so their countdown stops too (#32, I6).
+	for _, p in Players:GetPlayers() do
+		sendFocus(p)
+	end
 end)
 
 -- Ground view: walking avatars on the map floor (docs/design/19-ground-view.md).
@@ -324,6 +330,9 @@ local function simulate(seconds: number)
 			matchOver = true
 			infoDirty = true
 			print(`[server] match won by {index.nations[outcome.winner].name} ({outcome.reason})`)
+			for _, p in Players:GetPlayers() do
+				sendFocus(p) -- focus progress stops with the match
+			end
 			break
 		end
 	end

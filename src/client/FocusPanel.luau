@@ -20,6 +20,7 @@ export type View = {
 	progress: number,
 	total: number,
 	partyLocked: boolean,
+	running: boolean?, -- false while the clock is stopped (Studio pause, match over)
 }
 
 export type FocusPanel = {
@@ -540,7 +541,9 @@ function FocusPanel.new(
 			return
 		end
 		local f = byId[view.current]
-		local elapsed = math.min(view.total, view.progress + (os.clock() - receivedAt))
+		-- The server stops focus progress while the clock is stopped; don't count down then.
+		local since = if view.running == false then 0 else os.clock() - receivedAt
+		local elapsed = math.min(view.total, view.progress + since)
 		local left = view.total - elapsed
 		status.Text = `{if f then f.name else view.current}  ·  {clock(left)} left`
 		barFill.Size = UDim2.fromScale(if view.total > 0 then elapsed / view.total else 0, 1)
