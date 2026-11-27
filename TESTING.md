@@ -49,7 +49,7 @@ Each check says what to do, what should happen, and what counts as a fail. Write
 | A5 | Select a land province, press **Dev: next owner** (or G) | It changes colour to the next nation; borders update | No change, or wrong province recolours |
 | A6 | Zoom into a border with renderer A | Province triangles have no gaps or slivers | Visible cracks or missing pieces |
 | A7 | 2 players: move and click between the client windows for a minute | The map stays visible. If it ever vanishes, it comes back within 2 seconds and Output shows `[client] map renderer ... lost (...)`; copy that line into the report | Map vanishes and stays gone |
-| A8 | Renderer B at the lowest graphics quality (1, then 2): pan and zoom in and out | The map is drawn at every zoom | The map disappears (grey) at quality 1 or 2 |
+| A8 | Renderer B at the lowest graphics quality (1, then 2): pan and zoom in and out, including the default zoomed-out view | The map is drawn at every zoom. Above about 260 studs camera height the camera looks straight down (flat map) | The map disappears (grey) at quality 1 or 2 |
 
 ### B. Units (Phase 2, #29)
 | # | Do | Expect | Fail if |
@@ -111,7 +111,7 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H1 | Press Play | The world map appears within about 10 seconds. Output shows `[client] map renderer tiles (C)` | Error in Output, or no map after 20 s |
 | H2 | Look at Europe and the rest of the world | Recognisable coastlines; Germany grey, Britain red, France blue, Soviet Union dark red; provinces smaller in Europe | Map mirrored, rotated, or nations on the wrong continents |
 | H3 | Zoom in (map view) and pan around slowly | The area under the camera sharpens within a second, fading in. You should **not** see square tiles: no straight lines, colour jumps or steps where sharp meets soft | Visible squares, straight seams, or holes |
-| H4 | Leave Studio's graphics quality on **Automatic** (File > Studio Settings > Rendering, or the in-game menu), zoom all the way out | As you zoom out past the operational level, the camera turns to look straight down and the whole visible map is drawn (flat). About a third of the world fits on screen. Repeat at quality 1 and 2, and at those levels also zoom back in to operational and tactical: the map stays drawn (it is a Decal now, since round 4 showed SurfaceGuis vanish at 1 and 2) | Grey haze with counters floating on it, or parts of the map missing at any quality level or zoom |
+| H4 | At graphics quality 1, then 2, then Automatic: zoom from fully out to fully in and pan at each height | The map is drawn at every height. Above about 260 studs camera height the camera looks straight down and the map is drawn flat on screen (sharp near the middle when zoomed in, softer far out); below that it tilts and the 3D map shows | Grey haze with counters floating on it at any quality or height |
 | H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner. The score list shows only the top 8 plus you; click its title to fold it; the province panel is on top if they meet | Wrong owner, the panel hidden behind the score list, or a 128-row list |
 | H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
 | H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
@@ -125,9 +125,11 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H15 | While zoomed out (flat), pan and zoom a bit | The flat map moves exactly with the counters; nothing slides or jumps, no gaps between map pieces, north stays up | Counters drift off their provinces, seams, or the map shows rotated or mirrored |
 | H16 | With a Hold front or Attack plan active, zoom from tactical all the way out and back, slowly | The red front line and amber arrow stay visible at every zoom, including just under the flat view, and stay on the border while the camera tilts | Plans disappear at some zoom, or slide off the border |
 | H18 | Zoom in from the flat view until the camera tilts, at quality 10 and at 1 | The tilted map has the same orientation as the flat one (Europe in the same place, nothing rotated or mirrored); no seams between tiles | Map rotated or mirrored after the tilt. Then try `Config.Map.DecalRotation = 90` (or 180, 270) in `src/shared/Config.luau` and say which value fixes it; `Config.Map.TileSurface = "surfacegui"` brings back the old drawing for comparison |
-| H17 | Zoom in and out across the operational/strategic line a few times | The tilt eases smoothly; the map never blinks out | A flash of grey, or a jump in the camera |
+| H17 | Zoom in and out across the 260-stud line (where the camera starts to tilt) a few times | The tilt eases smoothly; the map never blinks out; the flat and 3D maps line up at the switch | A flash of grey, a jump, or the map shifting at the switch |
+| H19 | At quality 10 and Automatic, look at the tilted 3D map close up (below 260 studs) | No white sun glare; tiles all the same brightness, no straight seams. (The map is a Decal with an unlit SurfaceGui over it; at quality 1-2 only the Decal shows, which may be a bit lit) | Glare spot, or tiles differing in brightness at quality 3 and up. Note whether the SurfaceGui and Decal flicker against each other |
+| H20 | Flat view (above 260 studs): click a province, and give a plan | The bright selection outline and the plan lines show on the flat map | No outline when zoomed out |
 
-Known limits of this first version: borders are approximate for 1939. On the flat zoomed-out map the selected province's outline does not show (the info panel still does). The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
+Known limits of this first version: borders are approximate for 1939. The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
 
 ### I. National focus and saved settings
 Works on any scenario. Focus times are real minutes (the root focus takes 1 minute, most others 3).

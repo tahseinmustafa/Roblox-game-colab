@@ -8,6 +8,7 @@ local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
+local FlatOverlay = require(script.Parent.FlatOverlay)
 local MapContext = require(script.Parent.MapContext)
 local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
@@ -163,6 +164,13 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		name = "image (B)",
 	}
 
+	-- Zoomed out, the map is drawn on screen (FlatOverlay: far parts vanish at low quality).
+	local flat = FlatOverlay.new(spp)
+	flat:add("map", image, 0, 0, width, height, 1)
+	function renderer.setFlat(_: any, on: boolean)
+		flat:setOn(on)
+	end
+
 	function renderer.refresh(_: any, changed: { number })
 		if #changed == 0 then
 			return
@@ -182,10 +190,11 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	end
 
 	function renderer.instanceCount(_: any): number
-		return 1 + surface.instances
+		return surface.instances
 	end
 
 	function renderer.destroy(_: any)
+		flat:setOn(false)
 		part:Destroy()
 		image:Destroy()
 	end

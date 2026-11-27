@@ -29,11 +29,11 @@ Config.Map = {
 	-- (tiled images streamed near the camera). Maps over 1024 pixels always use "tiles".
 	Renderer = "image",
 	BorderWidthScale = 1, -- multiplies MapStyle border widths for the meshes renderer
-	-- How map images sit on their parts: "decal" (drawn at every graphics quality) or "surfacegui"
-	-- (not drawn at quality 1 and 2, playtest #32 round 4). See src/client/MapView/MapSurface.luau.
-	TileSurface = "decal",
-	-- Turn decal images if Studio shows the 3D map rotated against the flat zoomed-out map:
-	-- 0, 90, 180 or 270 (degrees, clockwise).
+	-- How map images sit on their parts: "decal" (drawn at every graphics quality, but lit: sun
+	-- glare), "surfacegui" (unlit, not drawn at quality 1 and 2) or "both" (the unlit SurfaceGui
+	-- over the decal where it is drawn). Playtest #32 rounds 4-5; src/client/MapView/MapSurface.luau.
+	TileSurface = "both",
+	-- Turns decal images to match the SurfaceGui/flat map: 90 (playtest #32 round 5, H18).
 	DecalRotation = 90,
 }
 
@@ -48,10 +48,13 @@ Config.Camera = {
 	OperationalBelow = 450,
 	TacticalBelow = 150,
 	Tilt = 0.35, -- horizontal offset per unit of height; 0 = straight down
-	-- Strategic zoom looks straight down, so the map can be drawn flat on screen where far parts
-	-- would not draw at low graphics quality (playtest #32, H4). The tilt eases out between
-	-- FlatFrom and the strategic level (OperationalBelow), both scaled by studs per pixel.
-	FlatFrom = 330,
+	-- Higher up the camera looks straight down and the map is drawn flat on screen (FlatOverlay):
+	-- at graphics quality 1 and 2 parts farther than about 400-500 studs are not drawn (playtest
+	-- #32 round 5), and Automatic picks those levels. Studs, not scaled by studs per pixel: the
+	-- limit is a distance. Flat from FlatAbove; the tilt eases in down to FlatAbove * TiltFull.
+	-- At FlatAbove the screen corners are about 1.75 x FlatAbove away, so keep it near 260.
+	FlatAbove = 260,
+	TiltFull = 0.7,
 	PanKeysSpeed = 1.2, -- screen heights per second
 }
 

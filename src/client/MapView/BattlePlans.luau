@@ -3,16 +3,14 @@
 -- with each enemy an army faces, and an arrow from the front to each offensive target. World-space
 -- lines on top of either renderer, redrawn when plans or province control change.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fronts = require(Shared.Map.Fronts)
 local MapStyle = require(Shared.Map.MapStyle)
-local CounterStyles = require(script.Parent.CounterStyles)
 local Lines = require(script.Parent.Lines)
 local MapContext = require(script.Parent.MapContext)
+local ScreenLines = require(script.Parent.ScreenLines)
 local PlanClient = require(script.Parent.Parent.PlanClient)
 
 export type BattlePlans = {
@@ -42,9 +40,9 @@ function BattlePlans.new(
 	local index = ctx.index
 	local spp = ctx.studsPerPixel
 
-	-- Every polyline drawn, for the flat (screen) copy: points in map pixels.
-	type Polyline = { points: { number }, color: Color3, pixels: number }
-	local polylines: { Polyline } = {}
+	-- Screen copy of every polyline drawn, for the map view.
+	local screen = ScreenLines.new("BattlePlansFlat", -3, spp) -- over the map (-4), under counters (-2)
+	local polylines = screen.polylines
 	local function draw(points: { number }, height: number, width: number, color: Color3, pixels: number)
 		-- Height in map pixels like the width: at 0.35 studs the world map's tile images (4 studs
 		-- per pixel) drew over the lines from the map camera (playtest #32 round 4).
@@ -106,70 +104,14 @@ function BattlePlans.new(
 		end
 	end)
 
-	local flatGui: ScreenGui? = nil
-	local pool: { Frame } = {}
-	local FLAT_STEP = "BattlePlansFlat"
-	local function placeFlat()
-		local camera = workspace.CurrentCamera
-		local gui = flatGui
-		if not camera or not gui then
-			return
-		end
-		local used = 0
-		for _, polyline in polylines do
-			local points = polyline.points
-			local previous: Vector2? = nil
-			for i = 1, #points - 1, 2 do
-				local v = camera:WorldToViewportPoint(Vector3.new(points[i] * spp, 0, points[i + 1] * spp))
-				-- Behind the camera (tilted views): break the line there.
-				local here: Vector2? = if v.Z > 0 then Vector2.new(v.X, v.Y) else nil
-				if previous and here then
-					used += 1
-					local f = pool[used]
-					if not f then
-						f = CounterStyles.line(gui, "PlanLine", polyline.pixels, polyline.color)
-						pool[used] = f
-					end
-					f.Visible = true
-					f.BackgroundColor3 = polyline.color
-					f.Size = UDim2.fromOffset(f.Size.X.Offset, polyline.pixels)
-					CounterStyles.placeLine(f, previous, here)
-				end
-				previous = here
-			end
-		end
-		for i = used + 1, #pool do
-			pool[i].Visible = false
-		end
-	end
-
 	local self = {}
 	function self.redraw(_: BattlePlans)
 		redraw()
 	end
 	function self.setFlat(_: BattlePlans, on: boolean)
-		if on == (flatGui ~= nil) then
-			return
-		end
-		if not on then
-			RunService:UnbindFromRenderStep(FLAT_STEP)
-			folder.Parent = ctx.root
-			if flatGui then
-				flatGui:Destroy()
-			end
-			flatGui = nil
-			table.clear(pool)
-			return
-		end
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "BattlePlansFlat"
-		gui.IgnoreGuiInset = true
-		gui.ResetOnSpawn = false
-		gui.DisplayOrder = -3 -- over the flat map (-4), under counters (-2)
-		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-		flatGui = gui
-		folder.Parent = nil
-		RunService:BindToRenderStep(FLAT_STEP, Enum.RenderPriority.Camera.Value + 3, placeFlat)
+		screen:setOn(on)
+		-- World lines stay for the ground view only.
+		folder.Parent = if on then nil else ctx.root
 	end
 	return self :: any
 end

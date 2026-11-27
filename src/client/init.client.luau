@@ -229,22 +229,27 @@ local models = UnitModels.new(ctx, counters, eraPack.templates)
 local ground = GroundView.new(camera, counters, models)
 ground.tapped:connect(onMapTap)
 
--- Battles: squads fight it out close up (tactical zoom or walking); crossed swords further out.
+-- Battles: squads fight it out close up (tactical zoom below the flat map, or walking); crossed
+-- swords further out.
 local battleMarkers = BattleMarkers.new(ctx, counters)
 local function updateBattleViews()
-	local close = ground.mode == "ground" or camera.zoomLevel == "tactical"
-	models:setZoomVisible(ground.mode == "map" and camera.zoomLevel == "tactical")
-	battleMarkers:setVisible(not close)
-	counters:setClustering(not close)
-	outline:setGround(ground.mode == "ground")
-	-- Strategic zoom looks straight down; the tiles renderer then draws the map flat on screen so
-	-- it shows at every graphics quality (playtest #32, H4). Battle plans are screen lines in the
-	-- whole map view, so they show over the flat map and over the tiles below it (round 4, H16).
+	-- Above Config.Camera.FlatAbove the camera looks straight down and the renderer draws the map
+	-- flat on screen, so it shows at every graphics quality (playtest #32, H4, round 5). That GUI
+	-- covers 3D objects: squads, outline and plans switch to their screen forms while it shows.
 	local flat = camera.flat and ground.mode == "map"
 	local setFlat = renderer.setFlat
 	if setFlat then
 		setFlat(renderer, flat)
 	end
+	local flatDrawn = flat and setFlat ~= nil
+	local tactical = camera.zoomLevel == "tactical"
+	local squads = ground.mode == "ground" or (tactical and not flatDrawn)
+	models:setZoomVisible(ground.mode == "map" and tactical and not flatDrawn)
+	battleMarkers:setVisible(not squads)
+	counters:setClustering(not (ground.mode == "ground" or tactical))
+	outline:setGround(ground.mode == "ground")
+	outline:setFlat(flatDrawn)
+	-- Plans are screen lines in the whole map view (round 4, H16).
 	battlePlans:setFlat(ground.mode == "map")
 end
 camera.zoomLevelChanged:connect(updateBattleViews)

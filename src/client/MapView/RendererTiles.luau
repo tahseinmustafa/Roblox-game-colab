@@ -19,11 +19,11 @@
 -- their parts as Decals by default (MapSurface.luau: SurfaceGuis vanish at graphics quality 1-2).
 
 local AssetService = game:GetService("AssetService")
-local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
+local FlatOverlay = require(script.Parent.FlatOverlay)
 local MapContext = require(script.Parent.MapContext)
 local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
@@ -265,14 +265,20 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		end
 		if detail then
 			MapSurface.setTransparency(surface, 1)
-			TweenService:Create(surface.object, TweenInfo.new(FADE_SECONDS), { [surface.fadeProperty] = 0 })
-				:Play()
+			MapSurface.fadeTo(surface, 0, FADE_SECONDS)
 		end
 		part.Parent = root
 		return tile
 	end
 
+	local flat = FlatOverlay.new(spp)
+	local function showFlat(tile: Tile, z: number)
+		local p = tile.pad * tile.scale -- apron in map pixels
+		flat:add(tile, tile.image, tile.x0 - p, tile.y0 - p, tile.x0 + tile.w + p, tile.y0 + tile.h + p, z)
+	end
+
 	local function destroyTile(tile: Tile)
+		flat:remove(tile)
 		tile.part:Destroy()
 		tile.image:Destroy()
 	end
@@ -303,6 +309,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				return nil
 			end
 			table.insert(overview, tile)
+			showFlat(tile, 1)
 		end
 	end
 
@@ -394,6 +401,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				)
 				if tile then
 					detail[key] = tile
+					showFlat(tile, 2)
 				end
 				break
 			end
@@ -467,80 +475,17 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	function renderer.instanceCount(_: any): number
 		local n = 1
 		for _, tile in overview do
-			n += 1 + tile.surface.instances
+			n += tile.surface.instances
 		end
 		for _, tile in detail do
-			n += 1 + tile.surface.instances
+			n += tile.surface.instances
 		end
 		return n
 	end
 
-	-- Flat strategic map: the overview images again, as screen GUI placed under the camera each
-	-- frame. Only right while the camera looks straight down with north up (MapCamera.flat):
-	-- then the map plane projects to an axis-aligned rectangle. Images are stored transposed for
-	-- the SurfaceGui (see paint), so each label is turned 90 degrees back.
-	local flatGui: ScreenGui? = nil
-	local flatLabels: { [Tile]: ImageLabel } = {}
-	local FLAT_STEP = "TilesFlatMap"
-	local function placeFlat()
-		local camera = workspace.CurrentCamera
-		if not camera then
-			return
-		end
-		local view = camera.ViewportSize
-		for tile, label in flatLabels do
-			local px, py = tile.pad * tile.w / tile.iw, tile.pad * tile.h / tile.ih
-			local a = camera:WorldToViewportPoint(Vector3.new((tile.x0 - px) * spp, 0, (tile.y0 - py) * spp))
-			local b = camera:WorldToViewportPoint(
-				Vector3.new((tile.x0 + tile.w + px) * spp, 0, (tile.y0 + tile.h + py) * spp)
-			)
-			local onScreen = a.Z > 0 and b.X >= 0 and a.X <= view.X and b.Y >= 0 and a.Y <= view.Y
-			label.Visible = onScreen
-			if onScreen then
-				label.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
-				label.Size = UDim2.fromOffset(b.Y - a.Y, b.X - a.X)
-			end
-		end
-	end
+	-- Flat map (FlatOverlay): overview images, with the sharp detail tiles near the camera on top.
 	function renderer.setFlat(_: any, on: boolean)
-		if on == (flatGui ~= nil) then
-			return
-		end
-		if not on then
-			RunService:UnbindFromRenderStep(FLAT_STEP)
-			if flatGui then
-				flatGui:Destroy()
-			end
-			flatGui = nil
-			table.clear(flatLabels)
-			return
-		end
-		local player = game:GetService("Players").LocalPlayer
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "FlatMap"
-		gui.IgnoreGuiInset = true -- viewport coordinates, as WorldToViewportPoint
-		gui.ResetOnSpawn = false
-		gui.DisplayOrder = -4 -- under battle plans (-3), counters (-2) and battle markers (-1)
-		local backdrop = Instance.new("Frame")
-		backdrop.Name = "Sea"
-		backdrop.Size = UDim2.fromScale(1, 1)
-		backdrop.BackgroundColor3 = MapContext.color3(MapStyle.SEA)
-		backdrop.BorderSizePixel = 0
-		backdrop.Parent = gui
-		for _, tile in overview do
-			local label = Instance.new("ImageLabel")
-			label.Name = `Flat_{tile.x0}_{tile.y0}`
-			label.AnchorPoint = Vector2.new(0.5, 0.5)
-			label.Rotation = -90
-			label.BackgroundTransparency = 1
-			label.ImageContent = Content.fromObject(tile.image)
-			label.Parent = gui
-			flatLabels[tile] = label
-		end
-		flatGui = gui
-		RunService:BindToRenderStep(FLAT_STEP, Enum.RenderPriority.Camera.Value + 2, placeFlat)
-		placeFlat()
-		gui.Parent = player:WaitForChild("PlayerGui")
+		flat:setOn(on)
 	end
 
 	function renderer.destroy(_: any)
