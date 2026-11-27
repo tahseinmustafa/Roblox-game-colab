@@ -25,7 +25,7 @@ Working name: **Roblox Game** (final name is an open question, see [01](01-overv
 | 09 | [Multiplayer and diplomacy](09-multiplayer.md) | Lobbies, modes, factions, reconnect |
 | 10 | [UI and onboarding](10-ui-onboarding.md) | Top bar, map modes, touch, tutorial |
 | 11 | [Art, audio and asset licensing](11-art-audio-licensing.md) | Art direction, voice lines, what we may ship |
-| 12 | [Monetization](12-monetization.md) | Non-pay-to-win plan: Robux products, pricing, revenue streams |
+| 12 | [Monetization](12-monetization.md) | Money buys looks, never wins: free vs paid skins, counter styles, bundles, every revenue stream, Roblox rules |
 | 13 | [Technical architecture](13-tech-architecture.md) | Server sim, networking, rendering, tooling |
 | 14 | [Roadmap](14-roadmap.md) | Phases, gates, dev split |
 | - | [Growth, competitors and monetization research](growth.md) | Competitors, discovery, launch plan, verified subscription terms (PR #18) |
