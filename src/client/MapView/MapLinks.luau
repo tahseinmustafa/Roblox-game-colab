@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config)
+local Scenario = require(ReplicatedStorage:WaitForChild("Shared").Map.Scenario)
 local Schema = require(ReplicatedStorage:WaitForChild("Shared").Schema)
 
 export type Link = { a: number, b: number, rail: boolean }
@@ -21,7 +22,7 @@ export type Links = {
 }
 
 -- What MapLinks reads from a MapContext (plain, so tests can build one from a scenario index).
-export type Source = { map: Schema.MapDef, index: { neighbors: { { number } } } }
+export type Source = { map: Schema.MapDef, index: Scenario.Index }
 
 local MapLinks = {}
 
