@@ -226,7 +226,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						g += (riverG - g) * riverAlpha
 						b += (riverB - b) * riverAlpha
 					end
-					if line > 0 then
+					-- Close-up image only: on the political one the lines would end at the edge of the
+					-- detail area when zoomed out.
+					if line > 0 and layer == 2 then
 						local la = lineA[line]
 						r += (lineR[line] - r) * la
 						g += (lineG[line] - g) * la
