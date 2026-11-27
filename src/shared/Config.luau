@@ -35,6 +35,9 @@ Config.Map = {
 	TileSurface = "both",
 	-- Turns decal images to match the SurfaceGui/flat map: 90 (playtest #32 round 5, H18).
 	DecalRotation = 90,
+	-- Decals are lit, and at quality 1-2 (decal only) the sunlit map looked almost white next to
+	-- the flat map (round 6). Darkens the decal; the unlit SurfaceGui over it hides it elsewhere.
+	DecalTint = 0.62,
 }
 
 function Config.studsPerPixel(): number
@@ -81,6 +84,11 @@ Config.Props = {
 	ForestMaxPatches = 5,
 	TreesPerPatch = 6, -- 6 to 11 trees per patch
 	PatchRadius = 7,
+	RoadInfrastructure = 2, -- roads (with trucks) between land provinces at this infrastructure or more
+	TrainChance = 0.2, -- share of rail links with a train running on them
+	TruckChance = 0.2,
+	TrainSpeed = 9, -- studs per second
+	TruckSpeed = 6,
 }
 
 Config.Ground = {

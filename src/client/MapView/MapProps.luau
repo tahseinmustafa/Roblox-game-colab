@@ -1,6 +1,7 @@
 --!strict
 -- Living map props (user's living-map notes, 2026-11-27): small towns at victory-point and urban
--- provinces and tree clumps in forest provinces, built only near the camera while the 3D map
+-- provinces, tree clumps in forest provinces, rail lines with trains between rail provinces and
+-- roads with trucks between well-built ones, built only near the camera while the 3D map
 -- shows (below Config.Camera.FlatAbove, or walking). Cosmetic and client-side: plain parts, no
 -- assets (free first), placed deterministically so every visit looks the same.
 --
@@ -34,6 +35,10 @@ local BUILDING_COLORS = {
 	Color3.fromRGB(160, 140, 120),
 }
 local ROOF_COLOR = Color3.fromRGB(110, 72, 60)
+local RAIL_COLOR = Color3.fromRGB(58, 50, 44)
+local ROAD_COLOR = Color3.fromRGB(150, 136, 110)
+local TRAIN_COLORS = { Color3.fromRGB(40, 40, 44), Color3.fromRGB(96, 70, 52), Color3.fromRGB(96, 70, 52) }
+local TRUCK_COLOR = Color3.fromRGB(88, 96, 70)
 local TREE_COLORS = {
 	Color3.fromRGB(62, 88, 52),
 	Color3.fromRGB(74, 98, 58),
@@ -87,7 +92,12 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 	local buckets: { [number]: { number } } = {}
 	local columns = math.ceil(ctx.map.width / BUCKET)
 	for id, p in provinces do
-		if p.kind == "land" and (p.victoryPoints > 0 or p.terrain == "urban" or p.terrain == "forest") then
+		local wanted = p.victoryPoints > 0
+			or p.terrain == "urban"
+			or p.terrain == "forest"
+			or p.rail > 0
+			or p.infrastructure >= cfg.RoadInfrastructure
+		if p.kind == "land" and wanted then
 			local key = (p.center[2] // BUCKET) * columns + p.center[1] // BUCKET
 			local list = buckets[key]
 			if not list then
@@ -171,6 +181,120 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end
 
+	-- Moving vehicles: parts that run back and forth along a link (see the Heartbeat below).
+	type Mover =
+		{ parts: { BasePart }, offsets: { CFrame }, a: Vector3, b: Vector3, t: number, speed: number }
+	local movers: { [Model]: { Mover } } = {}
+
+	-- A straight link from a's centre to b's centre, if it stays on land (Voronoi provinces are
+	-- convex, but a coast or a lake can lie between).
+	local function landLink(a: number, b: number): (Vector3?, Vector3?)
+		local ca, cb = provinces[a].center, provinces[b].center
+		for k = 1, 7 do
+			local t = k / 8
+			local x, y = ca[1] + (cb[1] - ca[1]) * t, ca[2] + (cb[2] - ca[2]) * t
+			local id = MapRaster.idAt(ctx.raster, x, y)
+			if id == 0 or provinces[id].kind ~= "land" then
+				return nil, nil
+			end
+		end
+		return Vector3.new(ca[1] * spp, 0, ca[2] * spp), Vector3.new(cb[1] * spp, 0, cb[2] * spp)
+	end
+
+	local function strip(model: Model, a: Vector3, b: Vector3, width: number, color: Color3)
+		local length = (b - a).Magnitude
+		local mid = (a + b) / 2
+		block(
+			model,
+			Vector3.new(width, 0.12, length),
+			CFrame.lookAt(mid + Vector3.new(0, 0.06, 0), b + Vector3.new(0, 0.06, 0)),
+			color
+		)
+	end
+
+	-- Vehicle of `cars` boxes (length, width, height each) following each other.
+	local function vehicle(
+		model: Model,
+		a: Vector3,
+		b: Vector3,
+		cars: { Vector3 },
+		colors: { Color3 },
+		speed: number,
+		random: () -> number
+	): Mover
+		local list: { BasePart }, offsets: { CFrame } = {}, {}
+		local z = 0
+		for i, size in cars do
+			local part = block(model, size, CFrame.new(a), colors[(i - 1) % #colors + 1])
+			table.insert(list, part)
+			table.insert(offsets, CFrame.new(0, size.Y / 2 + 0.1, z + size.Z / 2))
+			z += size.Z + 0.25
+		end
+		return {
+			parts = list,
+			offsets = offsets,
+			a = a,
+			b = b,
+			t = random(),
+			speed = speed / math.max((b - a).Magnitude, 1),
+		}
+	end
+
+	-- Rail lines and roads from province `id` to its neighbours with a higher id (each link once).
+	local function buildLinks(model: Model, id: number, random: () -> number): { Mover }
+		local list: { Mover } = {}
+		local p = provinces[id]
+		for _, other in ctx.index.neighbors[id] do
+			local q = provinces[other]
+			if other > id and q.kind == "land" then
+				local rail = p.rail > 0 and q.rail > 0
+				local road = not rail
+					and p.infrastructure >= cfg.RoadInfrastructure
+					and q.infrastructure >= cfg.RoadInfrastructure
+				if rail or road then
+					local a, b = landLink(id, other)
+					if a and b then
+						if rail then
+							strip(model, a, b, 0.5, RAIL_COLOR)
+							if random() < cfg.TrainChance then
+								local wagon = Vector3.new(1.1, 1.1, 2.2)
+								table.insert(
+									list,
+									vehicle(
+										model,
+										a,
+										b,
+										{ Vector3.new(1.2, 1.4, 2.4), wagon, wagon, wagon },
+										TRAIN_COLORS,
+										cfg.TrainSpeed,
+										random
+									)
+								)
+							end
+						else
+							strip(model, a, b, 0.8, ROAD_COLOR)
+							if random() < cfg.TruckChance then
+								table.insert(
+									list,
+									vehicle(
+										model,
+										a,
+										b,
+										{ Vector3.new(1, 1, 1.1), Vector3.new(1.1, 1.3, 2) },
+										{ TRUCK_COLOR },
+										cfg.TruckSpeed,
+										random
+									)
+								)
+							end
+						end
+					end
+				end
+			end
+		end
+		return list
+	end
+
 	local built: { [number]: Model } = {}
 	local parts = 0
 	local function build(id: number)
@@ -184,6 +308,10 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		if p.terrain == "forest" then
 			buildForest(model, id, random)
 		end
+		local moving = buildLinks(model, id, random)
+		if #moving > 0 then
+			movers[model] = moving
+		end
 		parts += #model:GetChildren()
 		model.Parent = folder
 		built[id] = model
@@ -192,6 +320,7 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		local model = built[id]
 		if model then
 			parts -= #model:GetChildren()
+			movers[model] = nil
 			model:Destroy()
 			built[id] = nil
 		end
@@ -269,6 +398,32 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end)
 
+	-- Move every vehicle back and forth along its link, all parts in one BulkMoveTo.
+	local moveParts: { BasePart } = {}
+	local moveFrames: { CFrame } = {}
+	local moving = RunService.Heartbeat:Connect(function(dt: number)
+		if not active or next(movers) == nil then
+			return
+		end
+		table.clear(moveParts)
+		table.clear(moveFrames)
+		for _, list in movers do
+			for _, m in list do
+				m.t = (m.t + dt * m.speed) % 2
+				local forward = m.t < 1
+				local u = if forward then m.t else 2 - m.t
+				local from, to = if forward then m.a else m.b, if forward then m.b else m.a
+				local position = m.a:Lerp(m.b, u)
+				local base = CFrame.lookAt(position, position + (to - from))
+				for i, part in m.parts do
+					table.insert(moveParts, part)
+					table.insert(moveFrames, base * m.offsets[i])
+				end
+			end
+		end
+		workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end)
+
 	local self = {}
 	function self.setActive(_: MapProps, on: boolean)
 		active = on and cfg.Enabled
@@ -278,6 +433,7 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 	end
 	function self.destroy(_: MapProps)
 		connection:Disconnect()
+		moving:Disconnect()
 		folder:Destroy()
 		table.clear(built)
 	end

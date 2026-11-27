@@ -34,6 +34,8 @@ local function decalOn(part: BasePart, image: EditableImage): Decal
 	decal.Face = Enum.NormalId.Top
 	decal.TextureContent = Content.fromObject(image)
 	decal.Rotation = Config.Map.DecalRotation
+	local tint = Config.Map.DecalTint
+	decal.Color3 = Color3.new(tint, tint, tint)
 	decal.Parent = part
 	return decal
 end
