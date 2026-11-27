@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local MapRaster = require(Shared.Map.MapRaster)
+local MapRelief = require(Shared.Map.MapRelief)
 local MapStyle = require(Shared.Map.MapStyle)
 local Scenario = require(Shared.Map.Scenario)
 local Schema = require(Shared.Schema)
@@ -19,8 +20,10 @@ export type MapContext = {
 	state: ProvinceClient.ProvinceClient,
 	studsPerPixel: number,
 	root: Folder,
+	relief: MapRelief.Relief?, -- shading and rivers, if the scenario has them
 
-	fill: (self: MapContext, id: number) -> MapStyle.Rgb,
+	-- `wash`: country color strength (MapStyle.WASH if nil; MapStyle.WASH_CLOSE for close up).
+	fill: (self: MapContext, id: number, wash: number?) -> MapStyle.Rgb,
 	borderStyle: (self: MapContext, adjacency: Schema.Adjacency) -> MapStyle.BorderStyle,
 	toWorld: (self: MapContext, x: number, y: number, height: number?) -> Vector3,
 	toMap: (self: MapContext, position: Vector3) -> (number, number),
@@ -29,15 +32,15 @@ export type MapContext = {
 
 local MapContext = {}
 
-local function fill(self: MapContext, id: number): MapStyle.Rgb
+local function fill(self: MapContext, id: number, wash: number?): MapStyle.Rgb
 	local owner, controller = self.state.owners[id], self.state.controllers[id]
 	local nation = self.index.nations[owner]
 	local ownerColor = if nation then nation.color else nil
 	local occupier = if controller ~= owner then self.index.nations[controller] else nil
 	if occupier then
-		return MapStyle.occupiedFill(self.map.provinces[id], ownerColor, occupier.color)
+		return MapStyle.occupiedFill(self.map.provinces[id], ownerColor, occupier.color, wash)
 	end
-	return MapStyle.fill(self.map.provinces[id], ownerColor)
+	return MapStyle.fill(self.map.provinces[id], ownerColor, wash)
 end
 
 local function borderStyle(self: MapContext, adjacency: Schema.Adjacency): MapStyle.BorderStyle
@@ -72,7 +75,12 @@ local function pick(self: MapContext, ray: Ray): number
 	return MapRaster.idAt(self.raster, x, y)
 end
 
-function MapContext.new(index: Scenario.Index, state: ProvinceClient.ProvinceClient): MapContext
+-- `reliefDef`: the scenario's generated Relief table (Schema.Scenario.relief), if any.
+function MapContext.new(
+	index: Scenario.Index,
+	state: ProvinceClient.ProvinceClient,
+	reliefDef: any?
+): MapContext
 	local root = Instance.new("Folder")
 	root.Name = "Map"
 	root.Parent = workspace
@@ -84,6 +92,7 @@ function MapContext.new(index: Scenario.Index, state: ProvinceClient.ProvinceCli
 		state = state,
 		studsPerPixel = Config.studsPerPixel(),
 		root = root,
+		relief = if reliefDef then MapRelief.decode(reliefDef, index.map.width, index.map.height) else nil,
 		fill = fill,
 		borderStyle = borderStyle,
 		toWorld = toWorld,

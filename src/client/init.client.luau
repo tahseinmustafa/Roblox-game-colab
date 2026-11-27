@@ -58,7 +58,8 @@ for _, effect in Lighting:GetChildren() do
 	end
 end
 
-local ctx = MapContext.new(index, state)
+local loadRelief = scenario.relief
+local ctx = MapContext.new(index, state, if loadRelief then loadRelief() else nil)
 
 -- Renderers ---------------------------------------------------------------------------------
 

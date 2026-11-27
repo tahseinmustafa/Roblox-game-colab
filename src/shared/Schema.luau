@@ -79,6 +79,9 @@ export type Scenario = {
 	-- Starting divisions by nation tag, instead of one per ProvincesPerDivision provinces. For nations
 	-- whose province count says little about their 1939 army (empires, small but armed states).
 	startingDivisions: { [string]: number }?, -- nation tags players get first, in order (then majors, then minors)
+	-- Loads the map's relief and river rasters (generated Relief.luau, MapRelief.decode). A function
+	-- so only clients that draw the map pay for the few megabytes.
+	relief: (() -> any)?,
 }
 
 -- Land units (docs/design/03-land-combat.md). Stats are per brigade; divisions sum them.

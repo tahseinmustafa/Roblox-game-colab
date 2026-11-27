@@ -23,6 +23,10 @@ local TERRAIN: { [string]: Rgb } = {
 MapStyle.TERRAIN = TERRAIN
 MapStyle.SEA = { 46, 64, 80 } :: Rgb
 MapStyle.WASH = 0.55 -- how strongly the country color covers the terrain
+-- Close up the country color fades so the terrain, relief and rivers read (HoI4-style zoom fade;
+-- user's living-map notes, 2026-11-27). Borders stay.
+MapStyle.WASH_CLOSE = 0.2
+MapStyle.RIVER = { 62, 98, 132 } :: Rgb
 MapStyle.DESATURATE = 0.15
 
 -- Line widths are in map pixels; renderers scale them by studs per pixel.
@@ -56,13 +60,14 @@ function MapStyle.desaturate(c: Rgb, amount: number): Rgb
 end
 
 -- Fill color of a province given the color of the nation that owns it (nil = unowned).
-function MapStyle.fill(province: Schema.ProvinceDef, ownerColor: Rgb?): Rgb
+-- `wash`: how strongly the country color covers the terrain (MapStyle.WASH if nil).
+function MapStyle.fill(province: Schema.ProvinceDef, ownerColor: Rgb?, wash: number?): Rgb
 	if province.kind == "sea" then
 		return MapStyle.SEA
 	end
 	local base = TERRAIN[province.terrain] or TERRAIN.plains
 	if ownerColor then
-		base = MapStyle.lerp(base, ownerColor, MapStyle.WASH)
+		base = MapStyle.lerp(base, ownerColor, wash or MapStyle.WASH)
 	end
 	return MapStyle.desaturate(base, MapStyle.DESATURATE)
 end
@@ -72,10 +77,15 @@ end
 -- on the map while the owner's color still shows through.
 MapStyle.OCCUPIED_MIX = 0.6
 
-function MapStyle.occupiedFill(province: Schema.ProvinceDef, ownerColor: Rgb?, controllerColor: Rgb): Rgb
+function MapStyle.occupiedFill(
+	province: Schema.ProvinceDef,
+	ownerColor: Rgb?,
+	controllerColor: Rgb,
+	wash: number?
+): Rgb
 	return MapStyle.lerp(
-		MapStyle.fill(province, ownerColor),
-		MapStyle.fill(province, controllerColor),
+		MapStyle.fill(province, ownerColor, wash),
+		MapStyle.fill(province, controllerColor, wash),
 		MapStyle.OCCUPIED_MIX
 	)
 end

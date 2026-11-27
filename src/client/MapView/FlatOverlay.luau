@@ -24,11 +24,13 @@ type Entry = {
 	x1: number,
 	y1: number,
 	z: number,
+	fades: boolean,
 	label: ImageLabel?,
 }
 
 export type FlatOverlay = {
-	-- Show `image` over map pixels [x0, x1) x [y0, y1). Higher `z` draws on top.
+	-- Show `image` over map pixels [x0, x1) x [y0, y1). Higher `z` draws on top. A `fades` image
+	-- takes its transparency from the setFade function every frame.
 	add: (
 		self: FlatOverlay,
 		key: any,
@@ -37,8 +39,10 @@ export type FlatOverlay = {
 		y0: number,
 		x1: number,
 		y1: number,
-		z: number
+		z: number,
+		fades: boolean?
 	) -> (),
+	setFade: (self: FlatOverlay, transparency: () -> number) -> (),
 	remove: (self: FlatOverlay, key: any) -> (),
 	setOn: (self: FlatOverlay, on: boolean) -> (),
 	isOn: (self: FlatOverlay) -> boolean,
@@ -52,6 +56,9 @@ function FlatOverlay.new(studsPerPixel: number): FlatOverlay
 	local spp = studsPerPixel
 	local entries: { [any]: Entry } = {}
 	local gui: ScreenGui? = nil
+	local fade: () -> number = function()
+		return 0
+	end
 
 	local function makeLabel(key: any, e: Entry)
 		local g = gui
@@ -75,9 +82,13 @@ function FlatOverlay.new(studsPerPixel: number): FlatOverlay
 			return
 		end
 		local view = camera.ViewportSize
+		local fadeValue = fade()
 		for _, e in entries do
 			local label = e.label
 			if label then
+				if e.fades then
+					label.ImageTransparency = fadeValue
+				end
 				local a = camera:WorldToViewportPoint(Vector3.new(e.x0 * spp, 0, e.y0 * spp))
 				local b = camera:WorldToViewportPoint(Vector3.new(e.x1 * spp, 0, e.y1 * spp))
 				local onScreen = a.Z > 0 and b.X >= 0 and a.X <= view.X and b.Y >= 0 and a.Y <= view.Y
@@ -99,10 +110,12 @@ function FlatOverlay.new(studsPerPixel: number): FlatOverlay
 		y0: number,
 		x1: number,
 		y1: number,
-		z: number
+		z: number,
+		fades: boolean?
 	)
 		self.remove(self, key)
-		local e: Entry = { image = image, x0 = x0, y0 = y0, x1 = x1, y1 = y1, z = z, label = nil }
+		local e: Entry =
+			{ image = image, x0 = x0, y0 = y0, x1 = x1, y1 = y1, z = z, fades = fades == true, label = nil }
 		entries[key] = e
 		makeLabel(key, e)
 	end
@@ -114,6 +127,9 @@ function FlatOverlay.new(studsPerPixel: number): FlatOverlay
 			end
 			entries[key] = nil
 		end
+	end
+	function self.setFade(_: FlatOverlay, transparency: () -> number)
+		fade = transparency
 	end
 	function self.isOn(_: FlatOverlay): boolean
 		return gui ~= nil

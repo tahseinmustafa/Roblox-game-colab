@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
 local FlatOverlay = require(script.Parent.FlatOverlay)
 local MapContext = require(script.Parent.MapContext)
+local MapRelief = require(ReplicatedStorage:WaitForChild("Shared").Map.MapRelief)
 local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
 
@@ -54,6 +55,15 @@ local OVERVIEW_STAGGER = 0.2 -- every other overview chunk sits this much higher
 local GRAIN = 0.035
 local ALPHA = { sea = 0.35, province = 0.55, coast = 0.85, nation = 0.9 }
 local OVERVIEW_ALPHA = { sea = 0.2, province = 0.3, coast = 0.65, nation = 0.9 }
+-- Relief and rivers (MapRelief), on maps that have them.
+local RELIEF_STRENGTH = 0.9
+local RIVER_ALPHA, OVERVIEW_RIVER_ALPHA = 0.85, 0.5
+
+-- Zoom fade (user's living-map notes, 2026-11-27): detail tiles also carry a close-up image with a
+-- light country wash (MapStyle.WASH_CLOSE), so terrain, relief and rivers read near the ground.
+-- The 3D map shows the close image (it only exists below Config.Camera.FlatAbove); the flat map
+-- fades it in over the political one between these camera heights, in studs per map pixel.
+local CLOSE_FADE_FROM, CLOSE_FADE_TO = 300, 90
 
 type Tile = {
 	x0: number, -- first map pixel column
@@ -64,7 +74,8 @@ type Tile = {
 	iw: number, -- tile size in image pixels, without the apron
 	ih: number,
 	pad: number, -- apron: image pixels painted past each side, over the neighbor's chunk
-	image: EditableImage,
+	image: EditableImage, -- political: full country wash
+	close: EditableImage?, -- detail tiles: light wash (zoom fade)
 	part: Part,
 	surface: MapSurface.Surface,
 	-- Detail tiles: which sides face an area with no detail tile (feathered).
@@ -82,11 +93,16 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 
 	local isSea = table.create(count, false)
 	local fillR, fillG, fillB = table.create(count, 0), table.create(count, 0), table.create(count, 0)
+	local closeR, closeG, closeB = table.create(count, 0), table.create(count, 0), table.create(count, 0)
 	local function updateProvince(id: number)
 		local c = ctx:fill(id)
 		fillR[id], fillG[id], fillB[id] = c[1], c[2], c[3]
+		local cc = ctx:fill(id, MapStyle.WASH_CLOSE)
+		closeR[id], closeG[id], closeB[id] = cc[1], cc[2], cc[3]
 		isSea[id] = provinces[id].kind == "sea"
 	end
+	local relief = ctx.relief
+	local riverR, riverG, riverB = MapStyle.RIVER[1], MapStyle.RIVER[2], MapStyle.RIVER[3]
 	for id = 1, count do
 		updateProvince(id)
 	end
@@ -148,18 +164,32 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		local s = tile.scale
 		local pad = tile.pad
 		local alphas = if s > 1 then overviewA else borderA
+		local riverAlpha = if s > 1 then OVERVIEW_RIVER_ALPHA else RIVER_ALPHA
 		local feather = s == 1
 		local half = s // 2
 		local rows, cols = i1 - i0, j1 - j0
 		local region = buffer.create(rows * cols * 4)
+		local closeImage = tile.close
+		local closeRegion = if closeImage then buffer.create(rows * cols * 4) else nil
 		for j = j0, j1 - 1 do
 			local y = math.clamp(tile.y0 + j * s + half, 0, height - 1)
 			local column = (j1 - 1 - j) * 4
 			for i = i0, i1 - 1 do
 				local x = math.clamp(tile.x0 + i * s + half, 0, width - 1)
 				local id = idAt(x, y)
-				local grain = 1 + MapStyle.grain(x // 2, y // 2) * GRAIN
-				local r, g, b = fillR[id] * grain, fillG[id] * grain, fillB[id] * grain
+				local light = 1 + MapStyle.grain(x // 2, y // 2) * GRAIN
+				local river = false
+				if relief then
+					light *= MapRelief.shadeAt(relief, x, y, RELIEF_STRENGTH)
+					if not isSea[id] then
+						river = MapRelief.riverAt(relief, x, y)
+						if not river and s > 1 then
+							river = MapRelief.riverAt(relief, x - 1, y)
+								or MapRelief.riverAt(relief, x, y - 1)
+								or MapRelief.riverAt(relief, x - 1, y - 1)
+						end
+					end
+				end
 				local code = 0
 				if x + s < width then
 					code = math.max(code, borderCode(id, idAt(x + s, y), true))
@@ -173,24 +203,40 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				if y - s >= 0 then
 					code = math.max(code, borderCode(id, idAt(x, y - s), false))
 				end
-				if code > 0 then
-					local a = alphas[code]
-					r += (borderR[code] - r) * a
-					g += (borderG[code] - g) * a
-					b += (borderB[code] - b) * a
-				end
 				local offset = (i - i0) * cols * 4 + column
-				buffer.writeu8(region, offset, math.clamp(r, 0, 255))
-				buffer.writeu8(region, offset + 1, math.clamp(g, 0, 255))
-				buffer.writeu8(region, offset + 2, math.clamp(b, 0, 255))
-				buffer.writeu8(region, offset + 3, if feather then 255 * edgeAlpha(tile, i, j) else 255)
+				local alpha = if feather then 255 * edgeAlpha(tile, i, j) else 255
+				-- Political image, then the close-up one with the light wash.
+				for layer = 1, if closeRegion then 2 else 1 do
+					local r, g, b
+					if layer == 1 then
+						r, g, b = fillR[id] * light, fillG[id] * light, fillB[id] * light
+					else
+						r, g, b = closeR[id] * light, closeG[id] * light, closeB[id] * light
+					end
+					if river then
+						r += (riverR - r) * riverAlpha
+						g += (riverG - g) * riverAlpha
+						b += (riverB - b) * riverAlpha
+					end
+					if code > 0 then
+						local a = alphas[code]
+						r += (borderR[code] - r) * a
+						g += (borderG[code] - g) * a
+						b += (borderB[code] - b) * a
+					end
+					local out = if layer == 1 then region else closeRegion :: buffer
+					buffer.writeu8(out, offset, math.clamp(r, 0, 255))
+					buffer.writeu8(out, offset + 1, math.clamp(g, 0, 255))
+					buffer.writeu8(out, offset + 2, math.clamp(b, 0, 255))
+					buffer.writeu8(out, offset + 3, alpha)
+				end
 			end
 		end
-		tile.image:WritePixelsBuffer(
-			Vector2.new(tile.ih + pad - j1, i0 + pad),
-			Vector2.new(cols, rows),
-			region
-		)
+		local at, size = Vector2.new(tile.ih + pad - j1, i0 + pad), Vector2.new(cols, rows)
+		tile.image:WritePixelsBuffer(at, size, region)
+		if closeImage and closeRegion then
+			closeImage:WritePixelsBuffer(at, size, closeRegion)
+		end
 	end
 
 	local root = Instance.new("Folder")
@@ -214,14 +260,28 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		-- drawn past the face puts that soft edge over the neighbor.
 		local detail = scale == 1
 		local pad = 1
-		local ok, result = pcall(function()
-			return AssetService:CreateEditableImage({ Size = Vector2.new(ih + 2 * pad, iw + 2 * pad) })
-		end)
-		if not ok or result == nil then
-			warn(`[map] could not create a map tile image ({result})`)
+		local function newImage(): EditableImage?
+			local ok, result = pcall(function()
+				return AssetService:CreateEditableImage({ Size = Vector2.new(ih + 2 * pad, iw + 2 * pad) })
+			end)
+			if not ok or result == nil then
+				warn(`[map] could not create a map tile image ({result})`)
+				return nil
+			end
+			return result
+		end
+		local image = newImage()
+		if not image then
 			return nil
 		end
-		local image: EditableImage = result
+		local close: EditableImage? = nil
+		if detail then
+			close = newImage()
+			if not close then
+				image:Destroy()
+				return nil
+			end
+		end
 		local part = Instance.new("Part")
 		part.Name = if detail then `Tile_{x0}_{y0}` else `Overview_{x0}_{y0}`
 		part.Anchored = true
@@ -238,7 +298,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		local grow = if MapSurface.useDecal() then pad * scale else 0
 		part.Size = Vector3.new((w + 2 * grow) * spp, THICKNESS, (h + 2 * grow) * spp)
 		part.CFrame = CFrame.new((x0 + w / 2) * spp, y, (y0 + h / 2) * spp)
-		local surface = MapSurface.attach(part, image, Vector2.new(ih, iw), pad)
+		-- The 3D map is only seen close up (below Config.Camera.FlatAbove): detail tiles show the
+		-- light-wash image there.
+		local surface = MapSurface.attach(part, close or image, Vector2.new(ih, iw), pad)
 		local tile: Tile = {
 			x0 = x0,
 			y0 = y0,
@@ -249,6 +311,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			ih = ih,
 			pad = pad,
 			image = image,
+			close = close,
 			part = part,
 			surface = surface,
 			open = open or CLOSED,
@@ -261,6 +324,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			warn(`[map] could not paint a map tile image ({paintError})`)
 			part:Destroy()
 			image:Destroy()
+			if close then
+				close:Destroy()
+			end
 			return nil
 		end
 		if detail then
@@ -274,13 +340,29 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	local flat = FlatOverlay.new(spp)
 	local function showFlat(tile: Tile, z: number)
 		local p = tile.pad * tile.scale -- apron in map pixels
-		flat:add(tile, tile.image, tile.x0 - p, tile.y0 - p, tile.x0 + tile.w + p, tile.y0 + tile.h + p, z)
+		local x0, y0, x1, y1 = tile.x0 - p, tile.y0 - p, tile.x0 + tile.w + p, tile.y0 + tile.h + p
+		flat:add(tile, tile.image, x0, y0, x1, y1, z)
+		local close = tile.close
+		if close then
+			flat:add(close, close, x0, y0, x1, y1, z + 1, true)
+		end
 	end
+	-- Close-up images fade in as the camera comes down (CLOSE_FADE_FROM to CLOSE_FADE_TO).
+	flat:setFade(function(): number
+		local camera = workspace.CurrentCamera
+		local above = if camera then camera.CFrame.Position.Y / spp else math.huge
+		return math.clamp((above - CLOSE_FADE_TO) / (CLOSE_FADE_FROM - CLOSE_FADE_TO), 0, 1)
+	end)
 
 	local function destroyTile(tile: Tile)
 		flat:remove(tile)
 		tile.part:Destroy()
 		tile.image:Destroy()
+		local close = tile.close
+		if close then
+			flat:remove(close)
+			close:Destroy()
+		end
 	end
 
 	-- Overview chunks.

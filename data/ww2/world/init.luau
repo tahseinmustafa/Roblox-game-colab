@@ -12,6 +12,9 @@ local scenario: Schema.Scenario = {
 	startDate = "1939-09-01",
 	nations = require(script.Nations) :: any,
 	map = require(script.Map) :: any,
+	relief = function(): any
+		return require(script.Relief) :: any
+	end,
 	-- Wars at the start date: Germany invaded Poland on 1 September; Britain and France declared
 	-- war on 3 September (the dominions and the Raj followed within days, folded in here); Japan
 	-- and China had been at war since 1937.

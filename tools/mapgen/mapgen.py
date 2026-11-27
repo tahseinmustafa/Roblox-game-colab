@@ -7,10 +7,13 @@ Input folder (e.g. mapsrc/ww2/test/):
   provinces.csv   id,r,g,b,kind,name,terrain,owner,vp,infra,rail,factory,fort,port,airbase
   nations.json    [{"tag": "RED", "name": "...", "color": [r, g, b], "capital": 12, "major": false?}, ...]
   rivers.csv      a,b   (optional) province pairs whose shared border is a river
+  relief.png      (optional) 8-bit grey shaded relief, 128 = flat, at 1/N of the map's size
+  riverlines.png  (optional) 1-bit river lines at the map's size (both from make_world_relief.py)
 
 Output folder (e.g. data/ww2/test/):
   Map.luau        provinces, adjacencies, border polylines, triangles, ID raster
   Nations.luau    nation list
+  Relief.luau     (with relief.png) shading and river rasters, base64, for the map painters
 
 Usage:
   python tools/mapgen/mapgen.py mapsrc/ww2/test data/ww2/test [--preview out.png] [--check]
@@ -22,6 +25,7 @@ Exit code 1 on validation errors. Warnings are printed but do not fail.
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import json
 import sys
@@ -617,6 +621,33 @@ def render_outputs(src: Path, map_def, nations) -> dict[str, str]:
     }
 
 
+def render_relief(src: Path, width: int, height: int) -> str | None:
+    """Relief.luau from relief.png and riverlines.png, or None if the map has no relief."""
+    relief_path, rivers_path = src / "relief.png", src / "riverlines.png"
+    if not relief_path.exists():
+        return None
+    shade = np.asarray(Image.open(relief_path).convert("L"), dtype=np.uint8)
+    rh, rw = shade.shape
+    scale = width // rw
+    if scale < 1 or rw * scale != width or (height + scale - 1) // scale != rh:
+        raise MapError(f"relief.png is {rw}x{rh}; expected the map size ({width}x{height}) divided by a whole number")
+    out = {"scale": scale, "width": rw, "height": rh, "shade": base64.b64encode(shade.tobytes()).decode("ascii")}
+    if rivers_path.exists():
+        rivers = np.asarray(Image.open(rivers_path).convert("L"), dtype=np.uint8) > 0
+        if rivers.shape != (height, width) or width % 8:
+            raise MapError(f"riverlines.png must be {width}x{height} (width a multiple of 8)")
+        packed = np.packbits(rivers, axis=1, bitorder="little")
+        out["rivers"] = base64.b64encode(packed.tobytes()).decode("ascii")
+    fields = "".join(f"\t{k} = {json.dumps(v)},\n" for k, v in out.items())
+    return (
+        HEADER.format(src=src.as_posix())
+        + "-- shade: one byte per relief pixel, row by row (128 = flat). rivers: one bit per map pixel,\n"
+        + "-- row by row, least significant bit first.\n--!nocheck\n\nreturn {\n"
+        + fields
+        + "}\n"
+    )
+
+
 def write_preview(path: Path, map_def, nations, labels):
     """Political-map preview PNG for humans reviewing a map change."""
     colors = {n["tag"]: n["color"] for n in nations}
@@ -661,6 +692,13 @@ def main(argv=None) -> int:
     for wmsg in warnings:
         print(f"mapgen: warning: {wmsg}", file=sys.stderr)
     outputs = render_outputs(args.src, map_def, nations)
+    try:
+        relief = render_relief(args.src, map_def["width"], map_def["height"])
+    except MapError as e:
+        print(f"mapgen: {args.src}: errors:\n{e}", file=sys.stderr)
+        return 1
+    if relief is not None:
+        outputs["Relief.luau"] = relief
     if args.check:
         stale = [name for name, text in outputs.items() if not (args.out / name).exists() or (args.out / name).read_text(encoding="utf-8") != text]
         if stale:
