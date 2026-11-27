@@ -45,7 +45,9 @@ function BattlePlans.new(
 	type Polyline = { points: { number }, color: Color3, pixels: number }
 	local polylines: { Polyline } = {}
 	local function draw(points: { number }, height: number, width: number, color: Color3, pixels: number)
-		Lines.draw(points, spp, height, width * spp, color, folder, Enum.Material.Neon)
+		-- Height in map pixels like the width: at 0.35 studs the world map's tile images (4 studs
+		-- per pixel) drew over the lines from the map camera (playtest #32 round 4).
+		Lines.draw(points, spp, height * spp, width * spp, color, folder, Enum.Material.Neon)
 		table.insert(polylines, { points = points, color = color, pixels = pixels })
 	end
 
