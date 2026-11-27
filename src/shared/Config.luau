@@ -34,7 +34,7 @@ Config.Map = {
 	TileSurface = "decal",
 	-- Turn decal images if Studio shows the 3D map rotated against the flat zoomed-out map:
 	-- 0, 90, 180 or 270 (degrees, clockwise).
-	DecalRotation = 0,
+	DecalRotation = 90,
 }
 
 function Config.studsPerPixel(): number
