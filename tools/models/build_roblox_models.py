@@ -163,8 +163,25 @@ def prepare_mesh(name, yaw_deg, length=None):
 
 
 def set_base_color(ob, image_path):
-    """Point the first image-textured material's base colour at image_path (for the preview GLB)."""
+    """Point the body albedo texture at image_path (for the preview GLB).
+
+    The glTF importer can route the texture through Mix/vertex-colour nodes, so search
+    upstream of Base Color. Track materials (own tread texture) are left alone."""
     img = bpy.data.images.load(rgb_copy(image_path))
+
+    def upstream_tex(sock):
+        seen, stack = set(), [l.from_node for l in sock.links]
+        while stack:
+            n = stack.pop()
+            if n in seen:
+                continue
+            seen.add(n)
+            if n.type == "TEX_IMAGE":
+                return n
+            stack += [l.from_node for i in n.inputs for l in i.links]
+        return None
+
+    done = False
     for slot in ob.material_slots:
         m = slot.material
         if not m or not m.use_nodes:
@@ -172,14 +189,15 @@ def set_base_color(ob, image_path):
         bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if bsdf is None or not bsdf.inputs["Base Color"].is_linked:
             continue
-        node = bsdf.inputs["Base Color"].links[0].from_node
-        if node.type == "TEX_IMAGE":
-            node.image = img
-            # tint mask lives in alpha; keep the preview opaque
-            if bsdf.inputs["Alpha"].is_linked:
-                m.node_tree.links.remove(bsdf.inputs["Alpha"].links[0])
-            return True
-    return False
+        node = upstream_tex(bsdf.inputs["Base Color"])
+        if node is None or (node.image and "track" in node.image.name.lower()):
+            continue
+        node.image = img
+        # tint mask lives in alpha; keep the preview opaque
+        if bsdf.inputs["Alpha"].is_linked:
+            m.node_tree.links.remove(bsdf.inputs["Alpha"].links[0])
+        done = True
+    return done
 
 
 def export(ob, dst, unit):
@@ -230,7 +248,7 @@ for u in sorted(os.listdir(os.path.join(B, "models"))):
 units += [
     dict(cat="aircraft", unit="fighter", src=[f"{A}/WW2FighterPlane/Base/FBX/{p}.fbx" for p in
          ("FighterPlaneBody", "FighterPlanePropeller", "FighterPlaneFrontWheels", "FighterPlaneBackWheel")],
-         image=f"{A}/WW2FighterPlane/Texture/WW2FightTexture.jpg", yaw=-90, length=9.5, credit=CREDIT["coynese"]),
+         image=f"{A}/WW2FighterPlane/Texture/WW2FightTexture.jpg", yaw=90, length=9.5, credit=CREDIT["coynese"]),
     dict(cat="aircraft", unit="bomber", src=[f"{A}/WW2Bomber/{p}" for p in sorted(os.listdir(f"{A}/WW2Bomber")) if p.endswith(".fbx")],
          image=f"{A}/WW2Bomber/WW2PlaneTexture.jpg", yaw=90, length=22.0, credit=CREDIT["coynese"]),
     dict(cat="aircraft", unit="interceptor", src=[f"{A}/Spitfire.fbx"], image=f"{A}/spitfiretexture.png", yaw=0, length=9.1, credit=CREDIT["mesenes"]),

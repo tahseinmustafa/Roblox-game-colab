@@ -38,6 +38,7 @@ def bounds(objs):
 
 def fix_textures(objs, path, tex=None):
     """If a material has no image (FBX lost its path), plug in a texture found near the file."""
+    explicit = tex is not None
     if tex is None and path.lower().endswith(".glb"):
         return
     if tex is None:
@@ -54,6 +55,18 @@ def fix_textures(objs, path, tex=None):
     if not tex:
         return
     img = bpy.data.images.load(tex, check_existing=True)
+    img.alpha_mode = "CHANNEL_PACKED"  # alpha is the tint mask, not transparency
+    if explicit:
+        # explicit texture: swap the base-colour image (not track treads) in every material
+        for o in objs:
+            for slot in getattr(o, "material_slots", []):
+                m = slot.material
+                if m is None or not m.use_nodes:
+                    continue
+                for n in m.node_tree.nodes:
+                    if n.type == "TEX_IMAGE" and n.image and "albedo" in n.image.name.lower() and "track" not in n.image.name.lower() or (n.type == "TEX_IMAGE" and n.image and n.image.name.startswith("rgb_")):
+                        n.image = img
+        return
     for o in objs:
         if o.type != "MESH":
             continue

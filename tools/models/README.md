@@ -38,7 +38,7 @@ packs/
 
 1. Import `<unit>.fbx` with the 3D Importer as a MeshPart.
 2. Add a `SurfaceAppearance`: ColorMap = a `_Color_<scheme>` image, NormalMap, RoughnessMap, MetalnessMap.
-3. Set `AlphaMode = TintMask` and `Color` = the faction colour. Opaque mask areas (paint) take the tint; transparent areas (tracks, wheels, steel) stay as painted.
+3. Set `AlphaMode = TintMask` and `Color` = the faction colour. The alpha mask covers only the pack's team markings (stripes and panels), so the faction colour lands there and the camo stays. Not yet checked in Studio: confirm that opaque alpha is the tinted part; if it is reversed, invert the alpha in `write_maps`.
 4. Before the first upload, follow the upload rules in [docs/design/asset-sourcing.md](../../docs/design/asset-sourcing.md#roblox-upload-rules) (Asset Privacy).
 
 ## Notes
