@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
 local FlatOverlay = require(script.Parent.FlatOverlay)
 local MapContext = require(script.Parent.MapContext)
+local MapLinks = require(script.Parent.MapLinks)
 local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
 
@@ -57,6 +58,12 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		borderR[code], borderG[code], borderB[code], borderA[code] = color[1], color[2], color[3], ALPHA[kind]
 	end
 	local owners = ctx.state.owners
+	-- Rails and roads (MapLinks).
+	local lines = MapLinks.get(ctx).raster
+	local lineR = { MapStyle.ROAD[1], MapStyle.RAIL[1] }
+	local lineG = { MapStyle.ROAD[2], MapStyle.RAIL[2] }
+	local lineB = { MapStyle.ROAD[3], MapStyle.RAIL[3] }
+	local lineA = { MapStyle.ROAD_ALPHA, MapStyle.RAIL_ALPHA }
 
 	-- Code of the border this pixel should show toward a neighbor, or 0. Nation borders paint
 	-- both sides (2 px), coasts paint the land side, province and sea borders paint the pixel
@@ -83,6 +90,13 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 				local id = buffer.readu16(ids, (row + x) * 2)
 				local grain = 1 + MapStyle.grain(x, y) * GRAIN
 				local r, g, b = fillR[id] * grain, fillG[id] * grain, fillB[id] * grain
+				local line = if isSea[id] then 0 else buffer.readu8(lines, row + x)
+				if line > 0 then
+					local la = lineA[line]
+					r += (lineR[line] - r) * la
+					g += (lineG[line] - g) * la
+					b += (lineB[line] - b) * la
+				end
 
 				local code = 0
 				if x + 1 < width then

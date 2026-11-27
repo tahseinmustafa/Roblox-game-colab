@@ -91,6 +91,13 @@ function GroundView.new(
 		if not h or self.mode ~= "ground" then
 			return
 		end
+		-- Walk where the map camera was looking, not back at the capital (playtest #32 round 7).
+		-- Walking gives no advantage (Avatars.luau), so the avatar may simply move there.
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local focus = mapCamera.focus
+		if root and (Vector2.new(root.Position.X, root.Position.Z) - focus).Magnitude > cfg.MaxZoom * 2 then
+			character:PivotTo(CFrame.new(focus.X, 4, focus.Y))
+		end
 		mapCamera:setEnabled(false)
 		player.CameraMinZoomDistance = cfg.MinZoom
 		player.CameraMaxZoomDistance = cfg.MaxZoom

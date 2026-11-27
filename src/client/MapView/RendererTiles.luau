@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
 local FlatOverlay = require(script.Parent.FlatOverlay)
 local MapContext = require(script.Parent.MapContext)
+local MapLinks = require(script.Parent.MapLinks)
 local MapRelief = require(ReplicatedStorage:WaitForChild("Shared").Map.MapRelief)
 local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
@@ -103,6 +104,12 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	end
 	local relief = ctx.relief
 	local riverR, riverG, riverB = MapStyle.RIVER[1], MapStyle.RIVER[2], MapStyle.RIVER[3]
+	-- Rails and roads, on detail tiles only (the zoomed-out map stays clean).
+	local lines = MapLinks.get(ctx).raster
+	local lineR = { MapStyle.ROAD[1], MapStyle.RAIL[1] }
+	local lineG = { MapStyle.ROAD[2], MapStyle.RAIL[2] }
+	local lineB = { MapStyle.ROAD[3], MapStyle.RAIL[3] }
+	local lineA = { MapStyle.ROAD_ALPHA, MapStyle.RAIL_ALPHA }
 	for id = 1, count do
 		updateProvince(id)
 	end
@@ -190,6 +197,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						end
 					end
 				end
+				local line = if feather and not isSea[id] then buffer.readu8(lines, y * width + x) else 0
 				local code = 0
 				if x + s < width then
 					code = math.max(code, borderCode(id, idAt(x + s, y), true))
@@ -217,6 +225,12 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						r += (riverR - r) * riverAlpha
 						g += (riverG - g) * riverAlpha
 						b += (riverB - b) * riverAlpha
+					end
+					if line > 0 then
+						local la = lineA[line]
+						r += (lineR[line] - r) * la
+						g += (lineG[line] - g) * la
+						b += (lineB[line] - b) * la
 					end
 					if code > 0 then
 						local a = alphas[code]

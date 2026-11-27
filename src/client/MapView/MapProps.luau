@@ -1,7 +1,7 @@
 --!strict
 -- Living map props (user's living-map notes, 2026-11-27): small towns at victory-point and urban
--- provinces, tree clumps in forest provinces, rail lines with trains between rail provinces and
--- roads with trucks between well-built ones, built only near the camera while the 3D map
+-- provinces, tree clumps in forest provinces, and trains and trucks on the rail lines and roads
+-- (MapLinks, painted into the map images), built only near the camera while the 3D map
 -- shows (below Config.Camera.FlatAbove, or walking). Cosmetic and client-side: plain parts, no
 -- assets (free first), placed deterministically so every visit looks the same.
 --
@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config)
 local MapRaster = require(ReplicatedStorage:WaitForChild("Shared").Map.MapRaster)
 local MapContext = require(script.Parent.MapContext)
+local MapLinks = require(script.Parent.MapLinks)
 
 export type MapProps = {
 	-- On while the 3D map shows (not the flat screen map): props are built near the camera.
@@ -35,8 +36,6 @@ local BUILDING_COLORS = {
 	Color3.fromRGB(160, 140, 120),
 }
 local ROOF_COLOR = Color3.fromRGB(110, 72, 60)
-local RAIL_COLOR = Color3.fromRGB(58, 50, 44)
-local ROAD_COLOR = Color3.fromRGB(150, 136, 110)
 local TRAIN_COLORS = { Color3.fromRGB(40, 40, 44), Color3.fromRGB(96, 70, 52), Color3.fromRGB(96, 70, 52) }
 local TRUCK_COLOR = Color3.fromRGB(88, 96, 70)
 local TREE_COLORS = {
@@ -88,6 +87,8 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 	folder.Name = "Props"
 	folder.Parent = ctx.root
 
+	local links = MapLinks.get(ctx)
+
 	-- Candidate provinces by bucket of their centre.
 	local buckets: { [number]: { number } } = {}
 	local columns = math.ceil(ctx.map.width / BUCKET)
@@ -95,8 +96,7 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		local wanted = p.victoryPoints > 0
 			or p.terrain == "urban"
 			or p.terrain == "forest"
-			or p.rail > 0
-			or p.infrastructure >= cfg.RoadInfrastructure
+			or links.byProvince[id] ~= nil
 		if p.kind == "land" and wanted then
 			local key = (p.center[2] // BUCKET) * columns + p.center[1] // BUCKET
 			local list = buckets[key]
@@ -186,32 +186,6 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		{ parts: { BasePart }, offsets: { CFrame }, a: Vector3, b: Vector3, t: number, speed: number }
 	local movers: { [Model]: { Mover } } = {}
 
-	-- A straight link from a's centre to b's centre, if it stays on land (Voronoi provinces are
-	-- convex, but a coast or a lake can lie between).
-	local function landLink(a: number, b: number): (Vector3?, Vector3?)
-		local ca, cb = provinces[a].center, provinces[b].center
-		for k = 1, 7 do
-			local t = k / 8
-			local x, y = ca[1] + (cb[1] - ca[1]) * t, ca[2] + (cb[2] - ca[2]) * t
-			local id = MapRaster.idAt(ctx.raster, x, y)
-			if id == 0 or provinces[id].kind ~= "land" then
-				return nil, nil
-			end
-		end
-		return Vector3.new(ca[1] * spp, 0, ca[2] * spp), Vector3.new(cb[1] * spp, 0, cb[2] * spp)
-	end
-
-	local function strip(model: Model, a: Vector3, b: Vector3, width: number, color: Color3)
-		local length = (b - a).Magnitude
-		local mid = (a + b) / 2
-		block(
-			model,
-			Vector3.new(width, 0.12, length),
-			CFrame.lookAt(mid + Vector3.new(0, 0.06, 0), b + Vector3.new(0, 0.06, 0)),
-			color
-		)
-	end
-
 	-- Vehicle of `cars` boxes (length, width, height each) following each other.
 	local function vehicle(
 		model: Model,
@@ -240,56 +214,26 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		}
 	end
 
-	-- Rail lines and roads from province `id` to its neighbours with a higher id (each link once).
+	-- Trains and trucks on the links listed under province `id` (MapLinks: each link once).
+	local NO_LINKS: { MapLinks.Link } = {}
+	local function point(province: number): Vector3
+		local c = provinces[province].center
+		return Vector3.new(c[1] * spp, 0, c[2] * spp)
+	end
 	local function buildLinks(model: Model, id: number, random: () -> number): { Mover }
 		local list: { Mover } = {}
-		local p = provinces[id]
-		for _, other in ctx.index.neighbors[id] do
-			local q = provinces[other]
-			if other > id and q.kind == "land" then
-				local rail = p.rail > 0 and q.rail > 0
-				local road = not rail
-					and p.infrastructure >= cfg.RoadInfrastructure
-					and q.infrastructure >= cfg.RoadInfrastructure
-				if rail or road then
-					local a, b = landLink(id, other)
-					if a and b then
-						if rail then
-							strip(model, a, b, 0.5, RAIL_COLOR)
-							if random() < cfg.TrainChance then
-								local wagon = Vector3.new(1.1, 1.1, 2.2)
-								table.insert(
-									list,
-									vehicle(
-										model,
-										a,
-										b,
-										{ Vector3.new(1.2, 1.4, 2.4), wagon, wagon, wagon },
-										TRAIN_COLORS,
-										cfg.TrainSpeed,
-										random
-									)
-								)
-							end
-						else
-							strip(model, a, b, 0.8, ROAD_COLOR)
-							if random() < cfg.TruckChance then
-								table.insert(
-									list,
-									vehicle(
-										model,
-										a,
-										b,
-										{ Vector3.new(1, 1, 1.1), Vector3.new(1.1, 1.3, 2) },
-										{ TRUCK_COLOR },
-										cfg.TruckSpeed,
-										random
-									)
-								)
-							end
-						end
-					end
+		local own: { MapLinks.Link } = links.byProvince[id] or NO_LINKS
+		for _, link in own do
+			local a, b = point(link.a), point(link.b)
+			if link.rail then
+				if random() < cfg.TrainChance then
+					local wagon = Vector3.new(1.1, 1.1, 2.2)
+					local cars = { Vector3.new(1.2, 1.4, 2.4), wagon, wagon, wagon }
+					table.insert(list, vehicle(model, a, b, cars, TRAIN_COLORS, cfg.TrainSpeed, random))
 				end
+			elseif random() < cfg.TruckChance then
+				local cars = { Vector3.new(1, 1, 1.1), Vector3.new(1.1, 1.3, 2) }
+				table.insert(list, vehicle(model, a, b, cars, { TRUCK_COLOR }, cfg.TruckSpeed, random))
 			end
 		end
 		return list

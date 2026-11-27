@@ -77,14 +77,18 @@ Config.Match = {
 -- the 3D map shows. Studs at avatar scale.
 Config.Props = {
 	Enabled = true,
-	Radius = 400, -- studs around where the camera looks
+	Radius = 320, -- studs around where the camera looks (round 7: ~1,000 props at 400 cost ~15 FPS)
 	TownBase = 4, -- buildings in a town with no victory points; +2 per victory point, +6 if urban
 	TownSpread = 2.2, -- town radius = this * sqrt(buildings)
 	ForestAreaPerPatch = 120, -- map pixels of forest province per tree patch
 	ForestMaxPatches = 5,
 	TreesPerPatch = 6, -- 6 to 11 trees per patch
 	PatchRadius = 7,
-	RoadInfrastructure = 2, -- roads (with trucks) between land provinces at this infrastructure or more
+	-- Rail and road network (MapLinks), in province hops.
+	RailLinksPerTown = 3,
+	RailMaxHops = 9,
+	RoadLinksPerTown = 2,
+	RoadMaxHops = 4,
 	TrainChance = 0.2, -- share of rail links with a train running on them
 	TruckChance = 0.2,
 	TrainSpeed = 9, -- studs per second

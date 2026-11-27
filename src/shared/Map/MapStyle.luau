@@ -27,6 +27,11 @@ MapStyle.WASH = 0.55 -- how strongly the country color covers the terrain
 -- user's living-map notes, 2026-11-27). Borders stay.
 MapStyle.WASH_CLOSE = 0.2
 MapStyle.RIVER = { 62, 98, 132 } :: Rgb
+-- Rail lines and roads (client MapLinks), painted into the close-up map images.
+MapStyle.RAIL = { 52, 44, 40 } :: Rgb
+MapStyle.ROAD = { 120, 102, 78 } :: Rgb
+MapStyle.RAIL_ALPHA = 0.8
+MapStyle.ROAD_ALPHA = 0.55
 MapStyle.DESATURATE = 0.15
 
 -- Line widths are in map pixels; renderers scale them by studs per pixel.
