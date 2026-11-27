@@ -70,6 +70,19 @@ Config.Match = {
 
 -- Ground view (docs/design/19-ground-view.md): players walk on the map as avatars, see units as
 -- miniatures and zoom out to the strategic map camera.
+-- Living map props (src/client/MapView/MapProps.luau): towns and tree clumps near the camera while
+-- the 3D map shows. Studs at avatar scale.
+Config.Props = {
+	Enabled = true,
+	Radius = 400, -- studs around where the camera looks
+	TownBase = 4, -- buildings in a town with no victory points; +2 per victory point, +6 if urban
+	TownSpread = 2.2, -- town radius = this * sqrt(buildings)
+	ForestAreaPerPatch = 120, -- map pixels of forest province per tree patch
+	ForestMaxPatches = 5,
+	TreesPerPatch = 6, -- 6 to 11 trees per patch
+	PatchRadius = 7,
+}
+
 Config.Ground = {
 	Enabled = true, -- show the Walk button; the match still starts in the map view
 	MaxZoom = 90, -- studs; scrolling out past this switches to the map camera

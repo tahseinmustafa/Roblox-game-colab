@@ -33,6 +33,7 @@ local SelectionOutline = require(script.MapView.SelectionOutline)
 local UnitClient = require(script.UnitClient)
 local UnitCounters = require(script.MapView.UnitCounters)
 local UnitModels = require(script.MapView.UnitModels)
+local MapProps = require(script.MapView.MapProps)
 
 local eraFolder = ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)
 local eraPack = require(eraFolder) :: any
@@ -227,6 +228,7 @@ camera.tapped:connect(onMapTap)
 
 -- Ground view: walk on the map and see units as miniatures (docs/design/19-ground-view.md).
 local models = UnitModels.new(ctx, counters, eraPack.templates)
+local props = MapProps.new(ctx)
 local ground = GroundView.new(camera, counters, models)
 ground.tapped:connect(onMapTap)
 
@@ -250,6 +252,7 @@ local function updateBattleViews()
 	counters:setClustering(not (ground.mode == "ground" or tactical))
 	outline:setGround(ground.mode == "ground")
 	outline:setFlat(flatDrawn)
+	props:setActive(not flatDrawn)
 	-- Plans are screen lines in the whole map view (round 4, H16).
 	battlePlans:setFlat(ground.mode == "map")
 end
@@ -278,7 +281,7 @@ local overlay = PerfOverlay.new(gui, {
 		return renderer.name
 	end,
 	instances = function()
-		return renderer:instanceCount()
+		return renderer:instanceCount() + props:instanceCount()
 	end,
 	buildMs = function()
 		return buildMs
