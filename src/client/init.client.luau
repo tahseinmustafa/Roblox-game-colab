@@ -238,13 +238,14 @@ local function updateBattleViews()
 	counters:setClustering(not close)
 	outline:setGround(ground.mode == "ground")
 	-- Strategic zoom looks straight down; the tiles renderer then draws the map flat on screen so
-	-- it shows at every graphics quality (playtest #32, H4). Battle plans follow it.
+	-- it shows at every graphics quality (playtest #32, H4). Battle plans are screen lines in the
+	-- whole map view, so they show over the flat map and over the tiles below it (round 4, H16).
 	local flat = camera.flat and ground.mode == "map"
 	local setFlat = renderer.setFlat
 	if setFlat then
 		setFlat(renderer, flat)
 	end
-	battlePlans:setFlat(flat and setFlat ~= nil)
+	battlePlans:setFlat(ground.mode == "map")
 end
 camera.zoomLevelChanged:connect(updateBattleViews)
 camera.flatChanged:connect(updateBattleViews)

@@ -29,6 +29,12 @@ Config.Map = {
 	-- (tiled images streamed near the camera). Maps over 1024 pixels always use "tiles".
 	Renderer = "image",
 	BorderWidthScale = 1, -- multiplies MapStyle border widths for the meshes renderer
+	-- How map images sit on their parts: "decal" (drawn at every graphics quality) or "surfacegui"
+	-- (not drawn at quality 1 and 2, playtest #32 round 4). See src/client/MapView/MapSurface.luau.
+	TileSurface = "decal",
+	-- Turn decal images if Studio shows the 3D map rotated against the flat zoomed-out map:
+	-- 0, 90, 180 or 270 (degrees, clockwise).
+	DecalRotation = 0,
 }
 
 function Config.studsPerPixel(): number

@@ -12,7 +12,7 @@ Everything below runs from the branch of PR #21 (`claude/project-thread-ez4k8t`)
    - Windows, in PowerShell: `Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression`
    - macOS or Linux, in a terminal: `curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash`
    - Close and reopen the terminal afterwards.
-3. **Install the project tools.** In a terminal inside the repo folder: `rokit install`. If it asks to trust tools, answer yes. If it stops with "has not been marked as trusted", run `rokit trust JohnnyMorganz/luau-lsp` (or the tool it names) and run `rokit install` again.
+3. **Install the project tools.** In a terminal inside the repo folder: `rokit install`. If it asks to trust tools, answer yes. If it stops with "has not been marked as trusted", trust every tool once and run `rokit install` again: `rokit trust rojo-rbx/rojo`, `rokit trust UpliftGames/wally`, `rokit trust JohnnyMorganz/StyLua`, `rokit trust Kampfkarren/selene`, `rokit trust lune-org/lune`, `rokit trust JohnnyMorganz/luau-lsp`.
 4. **Install the Rojo plugin for Studio:** run `rojo plugin install` (or get "Rojo" from the Creator Store inside Studio). Restart Studio if it was open.
 
 ## 2. Load the game into Studio (every session)
@@ -49,6 +49,7 @@ Each check says what to do, what should happen, and what counts as a fail. Write
 | A5 | Select a land province, press **Dev: next owner** (or G) | It changes colour to the next nation; borders update | No change, or wrong province recolours |
 | A6 | Zoom into a border with renderer A | Province triangles have no gaps or slivers | Visible cracks or missing pieces |
 | A7 | 2 players: move and click between the client windows for a minute | The map stays visible. If it ever vanishes, it comes back within 2 seconds and Output shows `[client] map renderer ... lost (...)`; copy that line into the report | Map vanishes and stays gone |
+| A8 | Renderer B at the lowest graphics quality (1, then 2): pan and zoom in and out | The map is drawn at every zoom | The map disappears (grey) at quality 1 or 2 |
 
 ### B. Units (Phase 2, #29)
 | # | Do | Expect | Fail if |
@@ -78,8 +79,8 @@ Start with 2 players (section 3).
 | D2 | Select units, press **Attack**, click an enemy province a few provinces deep | An amber arrow from your border to that province; units gather near the arrow's start and attack along it | No arrow, or units attack elsewhere |
 | D3 | Wait until the target is taken | The arrow disappears and the red front line moves forward | Arrow stays after the target is taken |
 | D4 | In 2-player mode, compare windows | Only the player who made the plan sees its line and arrow | The other player sees your plans |
-| D5 | Select units, press **Attack**, click your own land, then the sea, then a neutral nation | Each time the bottom hint explains why (own land / sea / not at war) for a few seconds | Nothing happens and no message |
-| D6 | Play solo and do nothing for 2 minutes at 1x | The hint says the AI commands your army; your units move and fight like the AI nations; your nation lasts about as long as the others. Then give one order: the hint changes and the AI stops moving your units | Your nation collapses in the first days, or the AI keeps moving units after your order |
+| D5 | Select units, press **Attack**, click your own land, then the sea, then a neutral nation. Then with units selected in Move mode, click the sea | Each time the bottom hint explains why (own land / sea / not at war; "Divisions move over land only" for the move) for a few seconds | Nothing happens and no message |
+| D6 | Play solo and do nothing for 2 minutes at 1x | The hint says the AI commands your army; your units move and fight like the AI nations; your nation lasts about as long as the others (starting divisions are now spread inland too, not all on the border; no nation should fall within about 2 in-game weeks). Then give one order: the hint changes and the AI stops moving your units | Your nation collapses in the first days, or the AI keeps moving units after your order |
 
 ### F. Scoreboard, speed and winning (#27)
 | # | Do | Expect | Fail if |
@@ -110,7 +111,7 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H1 | Press Play | The world map appears within about 10 seconds. Output shows `[client] map renderer tiles (C)` | Error in Output, or no map after 20 s |
 | H2 | Look at Europe and the rest of the world | Recognisable coastlines; Germany grey, Britain red, France blue, Soviet Union dark red; provinces smaller in Europe | Map mirrored, rotated, or nations on the wrong continents |
 | H3 | Zoom in (map view) and pan around slowly | The area under the camera sharpens within a second, fading in. You should **not** see square tiles: no straight lines, colour jumps or steps where sharp meets soft | Visible squares, straight seams, or holes |
-| H4 | Leave Studio's graphics quality on **Automatic** (File > Studio Settings > Rendering, or the in-game menu), zoom all the way out | As you zoom out past the operational level, the camera turns to look straight down and the whole visible map is drawn (flat). About a third of the world fits on screen. Repeat at the lowest quality level (1) | Grey haze with counters floating on it, or parts of the map missing at any quality level |
+| H4 | Leave Studio's graphics quality on **Automatic** (File > Studio Settings > Rendering, or the in-game menu), zoom all the way out | As you zoom out past the operational level, the camera turns to look straight down and the whole visible map is drawn (flat). About a third of the world fits on screen. Repeat at quality 1 and 2, and at those levels also zoom back in to operational and tactical: the map stays drawn (it is a Decal now, since round 4 showed SurfaceGuis vanish at 1 and 2) | Grey haze with counters floating on it, or parts of the map missing at any quality level or zoom |
 | H5 | Click provinces in a few countries | Outline and info panel show sensible names (cities or regions) and the right owner. The score list shows only the top 8 plus you; click its title to fold it; the province panel is on top if they meet | Wrong owner, the panel hidden behind the score list, or a 128-row list |
 | H6 | Press Walk, walk around | You walk on the sharp map; units near you show as miniatures | You fall through the map |
 | H7 | F3 Stats while zoomed in and while panning | Note FPS, worst frame, memory and instances | Under 30 FPS on PC |
@@ -122,7 +123,8 @@ Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = 
 | H13 | Click one of your cluster counters, then click a province (or drag the cluster onto it), from the fully zoomed-out view | Every division in the cluster is selected (the hint shows the count) and they all move. If the province can't be reached (units only cross your land and enemy land), the hint says "No route there" | Only one group moves, or nothing happens with no message |
 | H14 | Zoom in until the camera is low (tactical) | Clusters split back into one counter per group | Clusters stay merged up close |
 | H15 | While zoomed out (flat), pan and zoom a bit | The flat map moves exactly with the counters; nothing slides or jumps, no gaps between map pieces, north stays up | Counters drift off their provinces, seams, or the map shows rotated or mirrored |
-| H16 | Zoom out with a Hold front or Attack plan active | The red front line and amber arrow stay visible on the flat map | Plans disappear when zoomed out |
+| H16 | With a Hold front or Attack plan active, zoom from tactical all the way out and back, slowly | The red front line and amber arrow stay visible at every zoom, including just under the flat view, and stay on the border while the camera tilts | Plans disappear at some zoom, or slide off the border |
+| H18 | Zoom in from the flat view until the camera tilts, at quality 10 and at 1 | The tilted map has the same orientation as the flat one (Europe in the same place, nothing rotated or mirrored); no seams between tiles | Map rotated or mirrored after the tilt. Then try `Config.Map.DecalRotation = 90` (or 180, 270) in `src/shared/Config.luau` and say which value fixes it; `Config.Map.TileSurface = "surfacegui"` brings back the old drawing for comparison |
 | H17 | Zoom in and out across the operational/strategic line a few times | The tilt eases smoothly; the map never blinks out | A flash of grey, or a jump in the camera |
 
 Known limits of this first version: borders are approximate for 1939. On the flat zoomed-out map the selected province's outline does not show (the info panel still does). The world map uses 4 studs per map pixel, so it is 16,384 x 7,240 studs.
@@ -142,7 +144,7 @@ Works on any scenario. Focus times are real minutes (the root focus takes 1 minu
 | I9 | Click Symbols to change the counter style, Stop, Play again | The style you picked is back | It resets to NATO |
 | I10 | Two players on two nations | Each sees only their own nation's focuses and progress | One player sees the other's focus |
 | I11 | Join a nation the AI had already started a focus for | No focus is running when you join; if you start the one the AI picked, its progress is kept | A focus you didn't pick is running |
-| I12 | (World map) let your nation surrender, then try an order and a focus | The hint says your nation has surrendered | Orders silently do nothing |
+| I12 | (World map) let your nation surrender, then try an order and a focus | The bottom hint changes to "(nation) has surrendered. You can watch the rest of the match." and stays; orders and focuses say "surrendered" | Orders silently do nothing, or the hint still says the AI commands your army |
 
 For I9 in Studio: Home > Game Settings > Security > turn on "Enable Studio Access to API Services" (the game must be published once). Without it, Output warns `[settings] ...` once and the style lasts only that session.
 

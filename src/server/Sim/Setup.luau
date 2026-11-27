@@ -8,7 +8,7 @@ local World = require(script.Parent.World)
 local Setup = {}
 
 -- One division per `provincesPerDivision` land provinces a nation controls, cycling through the
--- era's starting army. The capital and the provinces nearest the enemy fill first.
+-- era's starting army, spread over the country with the capital first.
 -- `counts` (scenario.startingDivisions, by tag) sets the number for some nations instead; those
 -- fill the provinces nearest their capital, so an empire's army starts at home, not in colonies.
 function Setup.startingArmies(
@@ -26,7 +26,7 @@ function Setup.startingArmies(
 				table.insert(provinces, id)
 			end
 		end
-		-- Border provinces first, then by id, so the result is deterministic.
+		-- Border provinces (used for the home area of fixed-size armies).
 		local function border(id: number): boolean
 			for _, other in index.neighbors[id] do
 				local c = world.state.controllers[other]
@@ -36,16 +36,7 @@ function Setup.startingArmies(
 			end
 			return false
 		end
-		table.sort(provinces, function(a, b)
-			if (a == n.capital) ~= (b == n.capital) then
-				return a == n.capital
-			end
-			local ba, bb = border(a), border(b)
-			if ba ~= bb then
-				return ba
-			end
-			return a < b
-		end)
+		table.sort(provinces)
 		local army = world.era.startingArmy
 		local count = fixed[n.tag]
 		if count and #provinces > 0 then
@@ -75,8 +66,22 @@ function Setup.startingArmies(
 				World.spawn(world, nation, army[(i - 1) % #army + 1], home[(i - 1) % #home + 1])
 			end
 		else
+			-- Spread over the whole country (every per-th province by id, capital first), so there is
+			-- depth behind the border. All on the border, a breakthrough met nothing behind it and
+			-- small nations fell in days (playtest #32, D6).
+			local spread = {}
+			for _, id in provinces do
+				if id ~= n.capital then
+					table.insert(spread, id)
+				end
+			end
+			table.sort(spread)
+			local slots = { n.capital }
+			for i = per, #spread, per do
+				table.insert(slots, spread[i])
+			end
 			for i = 1, math.floor(#provinces / per) do
-				World.spawn(world, nation, army[(i - 1) % #army + 1], provinces[i])
+				World.spawn(world, nation, army[(i - 1) % #army + 1], slots[(i - 1) % #slots + 1])
 			end
 		end
 	end

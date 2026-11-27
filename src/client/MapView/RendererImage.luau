@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
 local MapContext = require(script.Parent.MapContext)
+local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
 
 local RendererImage = {}
@@ -153,19 +154,8 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	part.Size = Vector3.new(width * spp, 0.2, height * spp)
 	part.CFrame = CFrame.new(width * spp / 2, -0.1, height * spp / 2)
 
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Top
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(height, width) -- transposed like the image
-	gui.LightInfluence = 0
-	gui.Adornee = part
-	gui.Parent = part
-
-	local label = Instance.new("ImageLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.ImageContent = Content.fromObject(image)
-	label.Parent = gui
+	-- Transposed like the image.
+	local surface = MapSurface.attach(part, image, Vector2.new(height, width), 0)
 
 	part.Parent = ctx.root
 
@@ -192,7 +182,7 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	end
 
 	function renderer.instanceCount(_: any): number
-		return 3
+		return 1 + surface.instances
 	end
 
 	function renderer.destroy(_: any)
@@ -203,8 +193,8 @@ function RendererImage.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	function renderer.alive(_: any): (boolean, string?)
 		if not part:IsDescendantOf(workspace) then
 			return false, "image part left the workspace"
-		elseif gui.Parent ~= part or label.Parent ~= gui then
-			return false, "surface gui or image label was removed"
+		elseif not surface:alive() then
+			return false, `map image {surface.kind} was removed`
 		elseif image.Size.X == 0 then
 			return false, "editable image was released"
 		end

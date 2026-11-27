@@ -445,6 +445,12 @@ RunService.Heartbeat:Connect(function(dt: number)
 			remotes.Units:FireAllClients(unitDeltas)
 		end
 		for player, nation in seats.byPlayer do
+			-- A surrendered nation: the AI no longer commands anything, so the hint says so instead
+			-- of "the AI commands your army" (playtest #32 round 4).
+			if world.capitulated[nation] and player:GetAttribute("Surrendered") ~= true then
+				endAssist(player, nation)
+				player:SetAttribute("Surrendered", true)
+			end
 			if plansSent[player] ~= (armies.version[nation] or 0) then
 				sendPlans(player)
 			end

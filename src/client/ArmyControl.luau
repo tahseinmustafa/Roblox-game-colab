@@ -105,6 +105,9 @@ function ArmyControl.new(
 			hint.Text = notice
 		elseif self.nation == 0 then
 			hint.Text = "Spectating: every nation is taken"
+		elseif player:GetAttribute("Surrendered") == true then
+			hint.Text =
+				`{index.nations[self.nation].name} has surrendered. You can watch the rest of the match.`
 		elseif n == 0 and player:GetAttribute("AIAssist") == true then
 			hint.Text =
 				`Playing {index.nations[self.nation].name}. The AI commands your army until your first order.`
@@ -188,8 +191,12 @@ function ArmyControl.new(
 			return false
 		end
 		local p = index.map.provinces[province]
-		if not p or p.kind ~= "land" then
+		if not p then
 			return false
+		elseif p.kind ~= "land" then
+			-- Divisions move over land only (playtest #32 round 4: a sea tap said nothing).
+			tell("That is sea. Divisions move over land only.")
+			return true
 		end
 		remotes.OrderMove:FireServer(ids, province)
 		return true
@@ -311,6 +318,7 @@ function ArmyControl.new(
 	end
 	player:GetAttributeChangedSignal("Nation"):Connect(readNation)
 	player:GetAttributeChangedSignal("AIAssist"):Connect(refreshHint)
+	player:GetAttributeChangedSignal("Surrendered"):Connect(refreshHint)
 	readNation()
 
 	local control = self :: any

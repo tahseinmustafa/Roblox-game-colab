@@ -15,7 +15,8 @@
 -- Painting is the same as the single-image renderer (RendererImage.luau): fill color per province
 -- from the ID raster, paper grain, borders painted into the image. A SurfaceGui on the Top face
 -- runs its x axis along -Z and its y axis along +X (measured in Studio, playtest #32), so each
--- image is stored transposed: image pixel (h - 1 - j, i) holds tile pixel (i, j).
+-- image is stored transposed: image pixel (h - 1 - j, i) holds tile pixel (i, j). Images sit on
+-- their parts as Decals by default (MapSurface.luau: SurfaceGuis vanish at graphics quality 1-2).
 
 local AssetService = game:GetService("AssetService")
 local TweenService = game:GetService("TweenService")
@@ -24,11 +25,12 @@ local RunService = game:GetService("RunService")
 
 local MapStyle = require(ReplicatedStorage:WaitForChild("Shared").Map.MapStyle)
 local MapContext = require(script.Parent.MapContext)
+local MapSurface = require(script.Parent.MapSurface)
 local RendererTypes = require(script.Parent.RendererTypes)
 
 local RendererTiles = {}
 
-local TILE = 512 -- detail tile size in map pixels (image is TILE x TILE)
+local MAX_TILE = 512 -- detail tile size in map pixels, at most (smaller if a part would pass 2048 studs)
 local OVERVIEW_SCALE = 2 -- map pixels per overview image pixel
 local MAX_PART_STUDS = 2048
 local MAX_IMAGE = 1024
@@ -64,7 +66,7 @@ type Tile = {
 	pad: number, -- apron: image pixels painted past each side, over the neighbor's chunk
 	image: EditableImage,
 	part: Part,
-	label: ImageLabel,
+	surface: MapSurface.Surface,
 	-- Detail tiles: which sides face an area with no detail tile (feathered).
 	open: { left: boolean, right: boolean, top: boolean, bottom: boolean },
 }
@@ -231,22 +233,12 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		part.Color = MapContext.color3(MapStyle.SEA)
 		-- Detail parts are invisible so feathered edges show the overview beneath, not the part.
 		part.Transparency = if detail then 1 else 0
-		part.Size = Vector3.new(w * spp, THICKNESS, h * spp)
+		-- A decal covers exactly its face, so the part grows by the apron instead (a SurfaceGui
+		-- draws the apron past the face). Chunk and tile sizes leave room for it under 2048 studs.
+		local grow = if MapSurface.useDecal() then pad * scale else 0
+		part.Size = Vector3.new((w + 2 * grow) * spp, THICKNESS, (h + 2 * grow) * spp)
 		part.CFrame = CFrame.new((x0 + w / 2) * spp, y, (y0 + h / 2) * spp)
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = Enum.NormalId.Top
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-		gui.CanvasSize = Vector2.new(ih, iw)
-		gui.LightInfluence = 0
-		gui.ClipsDescendants = false
-		gui.Adornee = part
-		gui.Parent = part
-		local label = Instance.new("ImageLabel")
-		label.Position = UDim2.fromOffset(-pad, -pad)
-		label.Size = UDim2.new(1, 2 * pad, 1, 2 * pad)
-		label.BackgroundTransparency = 1
-		label.ImageContent = Content.fromObject(image)
-		label.Parent = gui
+		local surface = MapSurface.attach(part, image, Vector2.new(ih, iw), pad)
 		local tile: Tile = {
 			x0 = x0,
 			y0 = y0,
@@ -258,7 +250,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			pad = pad,
 			image = image,
 			part = part,
-			label = label,
+			surface = surface,
 			open = open or CLOSED,
 		}
 		-- Writing fails in a published place without "Allow Mesh / Image APIs" (see RendererImage).
@@ -272,8 +264,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			return nil
 		end
 		if detail then
-			label.ImageTransparency = 1
-			TweenService:Create(label, TweenInfo.new(FADE_SECONDS), { ImageTransparency = 0 }):Play()
+			MapSurface.setTransparency(surface, 1)
+			TweenService:Create(surface.object, TweenInfo.new(FADE_SECONDS), { [surface.fadeProperty] = 0 })
+				:Play()
 		end
 		part.Parent = root
 		return tile
@@ -286,8 +279,10 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 
 	-- Overview chunks.
 	local overview: { Tile } = {}
-	local chunk = math.floor(math.min(MAX_PART_STUDS / spp, MAX_IMAGE * OVERVIEW_SCALE) / OVERVIEW_SCALE)
-		* OVERVIEW_SCALE
+	-- Room for the one-pixel apron on each side: in the image, and on the part (decals).
+	local chunk = math.floor(
+		math.min(MAX_PART_STUDS / spp - 2 * OVERVIEW_SCALE, (MAX_IMAGE - 2) * OVERVIEW_SCALE) / OVERVIEW_SCALE
+	) * OVERVIEW_SCALE
 	for y0 = 0, height - 1, chunk do
 		for x0 = 0, width - 1, chunk do
 			local tile = makeTile(
@@ -313,6 +308,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 
 	-- Detail tiles near the camera.
 	local detail: { [number]: Tile } = {} -- key = row * columns + column
+	local TILE = math.min(MAX_TILE, MAX_IMAGE - 2, math.floor(MAX_PART_STUDS / spp) - 2)
 	local columns = math.ceil(width / TILE)
 	local rowsCount = math.ceil(height / TILE)
 
@@ -469,9 +465,12 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	end
 
 	function renderer.instanceCount(_: any): number
-		local n = 1 + #overview * 3
-		for _ in detail do
-			n += 3
+		local n = 1
+		for _, tile in overview do
+			n += 1 + tile.surface.instances
+		end
+		for _, tile in detail do
+			n += 1 + tile.surface.instances
 		end
 		return n
 	end
@@ -564,6 +563,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		for _, tile in overview do
 			if not tile.part:IsDescendantOf(root) then
 				return false, "an overview tile was removed"
+			end
+			if not tile.surface:alive() then
+				return false, `an overview tile's {tile.surface.kind} was removed`
 			end
 		end
 		return true, nil

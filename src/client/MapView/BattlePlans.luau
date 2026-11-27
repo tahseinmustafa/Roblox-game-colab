@@ -17,8 +17,9 @@ local PlanClient = require(script.Parent.Parent.PlanClient)
 
 export type BattlePlans = {
 	redraw: (self: BattlePlans) -> (),
-	-- While the map is drawn flat on screen (strategic zoom on the tiles renderer), world-space
-	-- lines would sit under it, so the plans are drawn as screen lines too.
+	-- In the map view the plans are drawn as screen lines (instead of the world-space ones): the
+	-- flat strategic map is screen GUI that world lines sit under, and just below it the tile images
+	-- still drew over thin lines (playtest #32 round 4, H16). World lines stay for the ground view.
 	setFlat: (self: BattlePlans, on: boolean) -> (),
 }
 
@@ -120,8 +121,9 @@ function BattlePlans.new(
 			local previous: Vector2? = nil
 			for i = 1, #points - 1, 2 do
 				local v = camera:WorldToViewportPoint(Vector3.new(points[i] * spp, 0, points[i + 1] * spp))
-				local here = Vector2.new(v.X, v.Y)
-				if previous then
+				-- Behind the camera (tilted views): break the line there.
+				local here: Vector2? = if v.Z > 0 then Vector2.new(v.X, v.Y) else nil
+				if previous and here then
 					used += 1
 					local f = pool[used]
 					if not f then
@@ -151,6 +153,7 @@ function BattlePlans.new(
 		end
 		if not on then
 			RunService:UnbindFromRenderStep(FLAT_STEP)
+			folder.Parent = ctx.root
 			if flatGui then
 				flatGui:Destroy()
 			end
@@ -165,6 +168,7 @@ function BattlePlans.new(
 		gui.DisplayOrder = -3 -- over the flat map (-4), under counters (-2)
 		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 		flatGui = gui
+		folder.Parent = nil
 		RunService:BindToRenderStep(FLAT_STEP, Enum.RenderPriority.Camera.Value + 3, placeFlat)
 	end
 	return self :: any
