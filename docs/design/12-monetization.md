@@ -56,6 +56,19 @@ This page replaces the first draft from PR #1. It keeps that draft's rules and a
 | Elite | Veteran plus weathering, kill marks and extra battle effects | 299 to 449 R$ |
 | Prestige | Top-end set for one branch (for example gold-trim command tanks, a full themed fleet) | 799 to 999 R$ |
 
+### Finish tiers (prestige, like Countryball Conquest's material skins)
+
+A "finish" is a special surface applied to all of a player's units of one branch, sold as a permanent pass. Same models, same stats, faction colour still on the markings.
+
+| Finish | Look | Price (guess) |
+|---|---|---|
+| Bronze | Dark bronze, like a war memorial | 249 R$ |
+| Silver | Polished parade steel | 499 R$ |
+| Gold | Gold trim and plating | 999 R$ |
+| Field Marshal | Top tier: animated gold and black parade finish with a unique banner | 2,499 to 4,999 R$ |
+
+Judgment: keep finishes in metal and parade styles rather than gems, so they still fit the gritty map. Bright finishes make a unit easier to spot, which is a disadvantage, not an advantage, so they stay fair.
+
 Production note: paid tiers need bought model packs. Buy for the most-used units first (main battle tank, fighter, battleship, infantry uniform), and only after free models are in the game.
 
 ---
@@ -80,12 +93,13 @@ Production note: paid tiers need bought model packs. Buy for the most-used units
 | Bundle | Contents | Price (guess) |
 |---|---|---|
 | Starter pack | One Camo skin, one regional counter style, a title. One purchase per account, offered after the first finished match | 99 R$ |
-| Nation pack | Veteran skins for one nation's main tank, fighter and ship + that nation's counter style | 499 R$ (about 30% off buying separately) |
+| Nation skinpack | Historical camo for all of one nation's land units, permanent. Same pattern and price as Countryball Conquest's skinpacks | 99 R$ each (pass) |
+| Nation Veteran pack | Veteran skins for one nation's main tank, fighter and ship + that nation's counter style | 499 R$ (about 30% off buying separately) |
 | Branch pack | Armour, Air or Navy: Veteran skins across several nations for that branch | 599 R$ |
 | Commander's Pack | Brass counter style, "Old Paper" map theme, title "Commander", war-room trophy (from the first draft) | 249 R$ |
 | Event pack | Themed set sold for a real event window (e.g. winter, an anniversary), comes back in later years | 199 to 399 R$ |
 
-Event items may be sold for a limited window, but the shop never uses fake countdowns or pressure messages (see section 7, younger players).
+Event items may be sold for a limited window, but the shop never uses fake countdowns or pressure messages (see section 8, younger players).
 
 ---
 
@@ -120,14 +134,33 @@ Event items may be sold for a limited window, but the shop never uses fake count
 | Extra AI help, scouting, map reveal | Changes who wins |
 | Crates, spins, mystery boxes | Random paid items; also hurts the "fair game" pitch |
 | XP boosts | Grind-skipping; keeps the season fair for free players (could revisit for cosmetic-only tracks) |
-| Paid entry to the game | Fewer players fill 20+ player servers; Roblox also does not allow paid access together with private servers (section 6) |
+| Paid entry to the game | Fewer players fill 20+ player servers; Roblox also does not allow paid access together with private servers (section 7) |
 | Paid priority in queues | Feels unfair in PvP lobbies |
 
 ---
 
-## 5. Launch order
+## 5. Compared with Countryball Conquest WW2's store
 
-1. **Launch:** counter styles, starter pack, Commander's Pack, 1 Camo skin set per major nation, generals' looks, map themes, supporter pass, private servers, gifting.
+From a screenshot of its Roblox store page shared by Tahsien on 2026-11-27 (all items are passes, prices in Robux).
+
+| Their item | Price | What we do |
+|---|---|---|
+| Nation skinpacks (America, Japan, Germany, Soviet Union, Britain, France, Spain, Poland, Turkey, Italy, Finland) | 99 each | **Adopt.** Same price, as our nation skinpack (section 3) |
+| Sapphire, Ruby, Gold, Astral skins | 249, 499, 1,000, 4,999 | **Adopt the idea** as finish tiers with a WW2 look (section 1) |
+| Generals packs (German, Soviet, Balkan, Americas, East Asian, Allied, Northern, Wildcard) | 99 each | **Reject.** Paywalled generals. All our generals are free; we sell portraits and uniforms only |
+| 2x Focus Speed | 299 | **Reject.** Pay-to-win and time manipulation |
+| 2x Research Speed | 499 | **Reject.** Pay-to-win and time manipulation |
+| Extra Research Slot | 300 | **Reject.** Pay-to-win |
+| Permanent 2x M… (name cut off in the screenshot) | 399 | **Reject.** Any permanent 2x gameplay boost is pay-to-win |
+| VIP 2x EXP | 199 | **Reject** the XP boost. A VIP title with no boost fits our supporter pass |
+
+The screenshot shows 28 passes; 13 of them are generals packs or boosts. We sell none of those, and we say so on the game page: "All generals free. Nothing in the shop wins battles."
+
+---
+
+## 6. Launch order
+
+1. **Launch:** counter styles, starter pack, Commander's Pack, a 99 R$ nation skinpack for each major nation, Bronze and Silver finishes, generals' looks, map themes, supporter pass, private servers, gifting.
 2. **Month 2 to 3:** first season pass, first Veteran skins (after buying model packs), emotes, victory screens.
 3. **Later:** nation and branch packs, Elite and Prestige skins, voice packs, War Room Club subscription, avatar items, a test of rewarded ads.
 
@@ -135,7 +168,7 @@ Free players should be able to earn something every few matches, so the shop alw
 
 ---
 
-## 6. Roblox rules that apply
+## 7. Roblox rules that apply
 
 | Topic | Rule (Fact) | Source |
 |---|---|---|
@@ -168,7 +201,7 @@ A 100 R$ pass: we keep 70 R$. At the standard rate, 70 R$ × $0.0038 ≈ $0.27. 
 
 ---
 
-## 7. Younger players
+## 8. Younger players
 
 Roblox has a help-centre page on promoting items to younger audiences, but it could not be read for this doc (the page refused automated access), so its exact rules are **not verified**. Until someone reads it, we follow these rules of our own (judgment, not Roblox policy):
 
@@ -181,7 +214,7 @@ Action before launch: read https://en.help.roblox.com/hc/en-us/articles/47965190
 
 ---
 
-## 8. Build rules
+## 9. Build rules
 
 1. Read every displayed price at runtime (`MarketplaceService:GetProductInfo` or equivalent). Never hard-code prices, so regional pricing, Plus discounts and price tests show correctly.
 2. Developer products: handle `ProcessReceipt` on the server, check the user and product, save the purchase to DataStore first, return `PurchaseGranted` only after saving, otherwise `NotProcessedYet`. Key purchases by purchase ID so a retry never grants twice.
