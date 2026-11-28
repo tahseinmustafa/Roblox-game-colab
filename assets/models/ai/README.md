@@ -11,7 +11,7 @@ as `ai-pilot/models/rifleman_ai_rigged.glb` for later animation work.
 
 ## Try it in Studio
 
-1. Avatar tab > Import 3D, pick `AIRifleman_Full.glb`, keep the defaults, Import.
+1. File > Import 3D (also on the Home tab), pick `AIRifleman_Full.glb`, keep the defaults, Import.
 2. In the Explorer, create `ReplicatedStorage > UnitArt` (a Folder) if it is missing, move the imported
    model into it and rename it `AIRifleman`.
 3. Play. `src/client/MapView/UnitModels.luau` uses any instance named `AIRifleman` under
