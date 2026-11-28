@@ -44,7 +44,11 @@ local FEATHER = 48 -- detail pixels of soft edge toward areas with no detail til
 local THICKNESS = 0.05
 local DETAIL_Y = -THICKNESS / 2 -- detail top face at y = 0 (the walking floor)
 local OVERVIEW_DROP = 0.5 -- overview this many studs per map pixel lower, clear of depth fighting
-local DETAIL_STAGGER = 0.05 -- studs; every other detail tile sits this much higher
+-- Every other detail tile sits this much higher, in studs per map pixel, so the one-pixel apron
+-- where two tiles overlap never depth-fights. 0.05 studs (not scaled) was too little on the
+-- world map (4 studs per pixel): the likely cause of a smeared band at 259 studs, just under
+-- Config.Camera.FlatAbove (playtest #32 round 8).
+local DETAIL_STAGGER = 0.05
 local OVERVIEW_STAGGER = 0.2 -- every other overview chunk sits this much higher (see below)
 
 -- No seams (user feedback 2026-11-26: tiles must not show). The two layers are painted to match:
@@ -494,7 +498,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 					math.min(TILE, height - y0),
 					1,
 					-- Checkerboard heights, as for the overview chunks.
-					DETAIL_Y + ((c + r) % 2) * DETAIL_STAGGER,
+					DETAIL_Y + ((c + r) % 2) * DETAIL_STAGGER * spp,
 					openSides(key)
 				)
 				if tile then
