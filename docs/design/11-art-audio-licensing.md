@@ -24,6 +24,8 @@ Why:
 Log each MD asset we upload in `assets/LICENSES.md` so credits stay complete.
 
 ### Original or licensed alternatives
+Ranked WW2 sources with licenses and costs: [asset-sourcing.md](asset-sourcing.md).
+
 - Commission or build low-poly WW2 models (Blender) in our own style. This also makes the game look like its own thing.
 - Roblox Creator Store models: check each one's license and quality.
 - CC0 asset libraries for textures and props.

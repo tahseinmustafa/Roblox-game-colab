@@ -28,6 +28,7 @@ Working name: **Roblox Game** (final name is an open question, see [01](01-overv
 | 12 | [Monetization](12-monetization.md) | Non-pay-to-win plan: Robux products, pricing, revenue streams |
 | 13 | [Technical architecture](13-tech-architecture.md) | Server sim, networking, rendering, tooling |
 | 14 | [Roadmap](14-roadmap.md) | Phases, gates, dev split |
+| - | [WW2 model sourcing](asset-sourcing.md) | Ranked model sources, licenses, Roblox upload rules |
 | - | [Growth, competitors and monetization research](growth.md) | Competitors, discovery, launch plan, verified subscription terms (PR #18) |
 
 All numbers in these docs are starting guesses for playtesting, not tuned values.
@@ -46,3 +47,4 @@ Marked in the section docs with **Open question**. Summary:
 | 2026-11-26 | Millennium Dawn asset permission confirmed; no written copy needed | Tahsien |
 | 2026-11-26 | Roblox owner account set up and verified | Tahsien |
 | 2026-11-26 | Launch era is WW2; Modern and WW1 stay planned as later updates; engine stays era-agnostic | Tahsien |
+| 2026-11-26 | winyunq's free Tank, Naval Fleet and Battlefield Vehicle packs earmarked as the WW2 base model set, to be imported and improved by Claude; licensing handled by Tahsien later | Tahsien |
