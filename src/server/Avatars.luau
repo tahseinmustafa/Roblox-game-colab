@@ -1,7 +1,7 @@
 --!strict
 -- Walking avatars for the ground view (docs/design/19-ground-view.md). The map is the floor: an
--- invisible collision slab under the whole map. Avatars spawn on request at their nation's
--- capital, never collide with each other (20+ players share a map), and never affect the
+-- invisible collision slab under the whole map. Avatars spawn on request where the player's map
+-- camera looks (else at their nation's capital), never collide with each other (20+ players share a map), and never affect the
 -- simulation: walking somewhere gives no information or advantage.
 
 local Players = game:GetService("Players")
@@ -84,6 +84,14 @@ function Avatars.start(remote: RemoteEvent, options: Options)
 	local wants: { [Player]: boolean } = {}
 	local lastRequest: { [Player]: number } = {}
 
+	-- Where the client asked to walk (its map camera focus), if on the map. The first Walk spawns
+	-- the character here: a client-side move raced this spawn and lost (playtest #32 round 8, H25).
+	local requestedAt: { [Player]: Vector3 } = {}
+
+	local function spawnPoint(player: Player): Vector3
+		return requestedAt[player] or options.spawnFor(player)
+	end
+
 	local function spawn(player: Player)
 		player:LoadCharacterAsync()
 		local character = player.Character
@@ -102,12 +110,16 @@ function Avatars.start(remote: RemoteEvent, options: Options)
 				end)
 			end)
 		end
-		character:PivotTo(CFrame.new(options.spawnFor(player) + Vector3.new(0, 4, 0)))
+		character:PivotTo(CFrame.new(spawnPoint(player) + Vector3.new(0, 4, 0)))
 	end
 
-	remote.OnServerEvent:Connect(function(player: Player, want: unknown)
+	remote.OnServerEvent:Connect(function(player: Player, want: unknown, at: unknown)
 		if typeof(want) ~= "boolean" or not Config.Ground.Enabled then
 			return
+		end
+		-- Walking gives no advantage, so any point on the map is fine; anything else is ignored.
+		if typeof(at) == "Vector2" and at.X >= 0 and at.X <= w and at.Y >= 0 and at.Y <= d then
+			requestedAt[player] = Vector3.new(at.X, 0, at.Y)
 		end
 		local now = os.clock()
 		if now - (lastRequest[player] or 0) < REQUEST_INTERVAL then
@@ -124,6 +136,7 @@ function Avatars.start(remote: RemoteEvent, options: Options)
 	Players.PlayerRemoving:Connect(function(player)
 		wants[player] = nil
 		lastRequest[player] = nil
+		requestedAt[player] = nil
 	end)
 end
 

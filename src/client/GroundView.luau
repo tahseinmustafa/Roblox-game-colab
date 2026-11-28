@@ -85,7 +85,8 @@ function GroundView.new(
 	end
 
 	local function enterGround()
-		remotes.Avatar:FireServer(true)
+		-- The server spawns a new avatar at this point (else at the capital).
+		remotes.Avatar:FireServer(true, mapCamera.focus)
 		local character = player.Character or player.CharacterAdded:Wait()
 		local h = character:WaitForChild("Humanoid", 10) :: Humanoid?
 		if not h or self.mode ~= "ground" then
