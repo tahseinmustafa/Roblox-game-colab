@@ -78,6 +78,54 @@ local function part(model: Model, size: Vector3, offset: Vector3, color: Color3,
 	return p
 end
 
+-- Imported soldier art (AI pilot, issue #33): a Model or MeshPart named AIRifleman anywhere under
+-- ReplicatedStorage.UnitArt (added in Studio with the 3D Importer; see assets/models/ai/README.md).
+-- When it is there, every rifleman uses it; otherwise the plain-part soldier below is built.
+local SOLDIER_HEIGHT = 3.2 -- studs, same as the part soldier (helmet top)
+local soldierArt: Model? = nil
+local soldierArtChecked = false
+
+local function getSoldierArt(): Model?
+	if soldierArtChecked then
+		return soldierArt
+	end
+	soldierArtChecked = true
+	local unitArt = ReplicatedStorage:FindFirstChild("UnitArt")
+	local found = unitArt and unitArt:FindFirstChild("AIRifleman", true)
+	if not found then
+		return nil
+	end
+	local art: Model
+	if found:IsA("Model") then
+		art = found:Clone()
+	elseif found:IsA("BasePart") then
+		art = Instance.new("Model")
+		found:Clone().Parent = art
+	else
+		return nil
+	end
+	for _, d in art:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		elseif d:IsA("LuaSourceContainer") or d:IsA("Bone") then
+			d:Destroy()
+		end
+	end
+	local _, size = art:GetBoundingBox()
+	if size.Y <= 0 then
+		return nil
+	end
+	art:ScaleTo(art:GetScale() * SOLDIER_HEIGHT / size.Y)
+	-- Feet at y = 0, centred on x/z, so a clone only needs TranslateBy.
+	local cf, scaled = art:GetBoundingBox()
+	art:TranslateBy(Vector3.new(-cf.Position.X, scaled.Y / 2 - cf.Position.Y, -cf.Position.Z))
+	soldierArt = art
+	return art
+end
+
 local function soldier(
 	model: Model,
 	shooters: { Shooter },
@@ -86,6 +134,14 @@ local function soldier(
 	uniform: Color3,
 	cap: Color3?
 )
+	local art = getSoldierArt()
+	if art then
+		local s = art:Clone()
+		s:TranslateBy(Vector3.new(x, 0, z))
+		s.Parent = model
+		table.insert(shooters, { kind = "rifle", muzzle = Vector3.new(x + 0.5, 1.7, z - 1.25), nextShot = 0 })
+		return
+	end
 	part(model, Vector3.new(0.9, 1.6, 0.6), Vector3.new(x, 1.5, z), uniform) -- body
 	part(model, Vector3.new(0.35, 0.8, 0.35), Vector3.new(x - 0.25, 0.4, z), DARK) -- legs
 	part(model, Vector3.new(0.35, 0.8, 0.35), Vector3.new(x + 0.25, 0.4, z), DARK)
