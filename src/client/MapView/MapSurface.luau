@@ -78,10 +78,10 @@ end
 -- are drawn (quality 3 and up), so those look as before.
 --
 -- `decalOnly`: in the default mode, attach the decal alone. For layers that lie under other map
--- surfaces (the tiled renderer's overview): SurfaceGuis are drawn with transparent geometry, so a
--- lower SurfaceGui can be drawn over a higher one regardless of height (playtest #32 round 10:
--- overview chunks showed over detail tiles at quality 3+, as a smeared band along a chunk edge and
--- as a soft grey area). Decals are depth sorted with the part.
+-- surfaces (the tiled renderer's overview). Playtest #32 round 10: at quality 3+ the overview
+-- chunks' SurfaceGuis showed over the detail tiles despite lying lower (a smeared band exactly on
+-- an overview chunk edge, and a soft grey area); with decals only there was none. Why is not
+-- measured (probably SurfaceGuis being sorted as transparent layers, not by depth).
 function MapSurface.attach(
 	part: BasePart,
 	image: EditableImage,
