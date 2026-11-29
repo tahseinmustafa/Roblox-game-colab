@@ -16,7 +16,9 @@ as `ai-pilot/models/rifleman_ai_rigged.glb` for later animation work.
    model into it and rename it `AIRifleman`.
 3. Play. `src/client/MapView/UnitModels.luau` uses any instance named `AIRifleman` under
    `ReplicatedStorage.UnitArt` for every rifleman in the squads (scaled to 3.2 studs, feet on the ground).
-   Delete or rename it to go back to the plain-part soldiers.
+   Delete or rename the model (for example `AIRifleman_off`) to go back to the plain-part soldiers. Only a
+   direct child of `UnitArt` counts, so the MeshPart inside the model can keep its name.
 
 Known limits of the pilot: one uniform colour for every nation (no team tint mask yet), and the rifle is
-slung on the back, so the muzzle flashes come from in front of an empty hand.
+slung on the back, so the muzzle flashes come from in front of an empty hand. The imported mesh faces +Z
+in Studio; UnitModels turns it round (round 9).

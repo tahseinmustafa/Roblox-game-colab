@@ -78,8 +78,10 @@ local function part(model: Model, size: Vector3, offset: Vector3, color: Color3,
 	return p
 end
 
--- Imported soldier art (AI pilot, issue #33): a Model or MeshPart named AIRifleman anywhere under
+-- Imported soldier art (AI pilot, issue #33): a Model or MeshPart named AIRifleman directly inside
 -- ReplicatedStorage.UnitArt (added in Studio with the 3D Importer; see assets/models/ai/README.md).
+-- Direct children only: the importer names the MeshPart inside the model AIRifleman too, so a
+-- recursive search would still find it after the model is renamed to switch the art off.
 -- When it is there, every rifleman uses it; otherwise the plain-part soldier below is built.
 local SOLDIER_HEIGHT = 3.2 -- studs, same as the part soldier (helmet top)
 local soldierArt: Model? = nil
@@ -91,7 +93,7 @@ local function getSoldierArt(): Model?
 	end
 	soldierArtChecked = true
 	local unitArt = ReplicatedStorage:FindFirstChild("UnitArt")
-	local found = unitArt and unitArt:FindFirstChild("AIRifleman", true)
+	local found = unitArt and unitArt:FindFirstChild("AIRifleman")
 	if not found then
 		return nil
 	end
