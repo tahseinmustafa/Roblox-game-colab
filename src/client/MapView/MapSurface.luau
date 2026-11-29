@@ -76,8 +76,23 @@ end
 -- "decal+surfacegui" (default): the decal shows at every graphics quality but is lit (sun glare,
 -- tiles differing in brightness: round 5); the unlit SurfaceGui draws over it wherever SurfaceGuis
 -- are drawn (quality 3 and up), so those look as before.
-function MapSurface.attach(part: BasePart, image: EditableImage, canvas: Vector2, pad: number): Surface
+--
+-- `decalOnly`: in the default mode, attach the decal alone. For layers that lie under other map
+-- surfaces (the tiled renderer's overview): SurfaceGuis are drawn with transparent geometry, so a
+-- lower SurfaceGui can be drawn over a higher one regardless of height (playtest #32 round 10:
+-- overview chunks showed over detail tiles at quality 3+, as a smeared band along a chunk edge and
+-- as a soft grey area). Decals are depth sorted with the part.
+function MapSurface.attach(
+	part: BasePart,
+	image: EditableImage,
+	canvas: Vector2,
+	pad: number,
+	decalOnly: boolean?
+): Surface
 	local mode = Config.Map.TileSurface
+	if decalOnly and mode ~= "surfacegui" then
+		mode = "decal"
+	end
 	local fades = {}
 	local checks: { () -> boolean } = {}
 	local instances = 0

@@ -45,9 +45,8 @@ local THICKNESS = 0.05
 local DETAIL_Y = -THICKNESS / 2 -- detail top face at y = 0 (the walking floor)
 local OVERVIEW_DROP = 0.5 -- overview this many studs per map pixel lower, clear of depth fighting
 -- Every other detail tile sits this much higher, in studs per map pixel, so the one-pixel apron
--- where two tiles overlap never depth-fights. 0.05 studs (not scaled) was too little on the
--- world map (4 studs per pixel): the likely cause of a smeared band at 259 studs, just under
--- Config.Camera.FlatAbove (playtest #32 round 8).
+-- where two tiles overlap never depth-fights (0.2 studs on the world map; walking over the step
+-- is not noticeable, playtest #32 round 10).
 local DETAIL_STAGGER = 0.05
 local OVERVIEW_STAGGER = 0.2 -- every other overview chunk sits this much higher (see below)
 
@@ -319,8 +318,9 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		part.Size = Vector3.new((w + 2 * grow) * spp, THICKNESS, (h + 2 * grow) * spp)
 		part.CFrame = CFrame.new((x0 + w / 2) * spp, y, (y0 + h / 2) * spp)
 		-- The 3D map is only seen close up (below Config.Camera.FlatAbove): detail tiles show the
-		-- light-wash image there.
-		local surface = MapSurface.attach(part, close or image, Vector2.new(ih, iw), pad)
+		-- light-wash image there. Overview chunks get no SurfaceGui (see MapSurface.attach): theirs
+		-- drew over the detail tiles at quality 3+.
+		local surface = MapSurface.attach(part, close or image, Vector2.new(ih, iw), pad, not detail)
 		local tile: Tile = {
 			x0 = x0,
 			y0 = y0,
