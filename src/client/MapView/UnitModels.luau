@@ -119,6 +119,9 @@ local function getSoldierArt(): Model?
 		return nil
 	end
 	art:ScaleTo(art:GetScale() * SOLDIER_HEIGHT / size.Y)
+	-- The imported soldier faces +Z (glTF front); squads face -Z like the part soldier's rifle,
+	-- so turn it round (playtest #32 round 9: the AI riflemen stood with their backs to the enemy).
+	art:PivotTo(art:GetPivot() * CFrame.Angles(0, math.pi, 0))
 	-- Feet at y = 0, centred on x/z, so a clone only needs TranslateBy.
 	local cf, scaled = art:GetBoundingBox()
 	art:TranslateBy(Vector3.new(-cf.Position.X, scaled.Y / 2 - cf.Position.Y, -cf.Position.Z))
