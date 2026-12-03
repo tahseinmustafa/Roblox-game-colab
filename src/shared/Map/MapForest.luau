@@ -76,5 +76,7 @@ function MapForest.density(relief: MapRelief.Relief?, x: number, y: number, terr
 end
 
 MapForest.noise = noise
+-- Hash of integer cell (x, y) with `seed`, in [0, 1]: crowns and town roofs on close-up tiles.
+MapForest.hash = hash
 
 return MapForest

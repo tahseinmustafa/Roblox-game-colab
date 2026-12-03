@@ -80,6 +80,7 @@ end
 if grade then
 	grade.Contrast = lightCfg.Contrast
 	grade.Saturation = lightCfg.Saturation
+	grade.TintColor = rgb(lightCfg.Tint)
 end
 
 local loadRelief = scenario.relief

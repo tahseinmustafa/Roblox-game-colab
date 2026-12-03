@@ -41,7 +41,10 @@ Config.Map = {
 	-- HOI4 close-up visual overhaul (docs/design/20-hoi4-map-and-models.md):
 	DetailSubpixels = 4, -- 4x spatial supersampling (124 map px -> 512x512 = 1.0 stud/px, 1 MB each)
 	Relief3D = true, -- 32x32 EditableMesh 3D topographic terrain on detail tiles below FlatAbove
-	MaxReliefHeight = 20, -- peak Alpine/Himalayan elevation in studs
+	MaxReliefHeight = 30, -- peak Alpine/Himalayan elevation in studs (20 looked flat next to HoI4)
+	-- Tiling grass-fleck texture over close-up tiles (src/client/MapView/GroundDetail.luau).
+	GroundDetail = true,
+	GroundDetailStuds = 32, -- studs per repeat of the 256 x 256 detail image
 	DefaultTheme = "default", -- "default" | "parchment_brass" | "night_ops"
 	-- Matte war-room lighting. The map images already carry their own hillshade, so ambient light is
 	-- kept low enough that the 3D map is not washed out (user, 2026-12-03: "pale, pastel"), and the
@@ -52,7 +55,7 @@ Config.Map = {
 		EnvironmentDiffuseScale = 0.25,
 		ClockTime = 15.5,
 		GeographicLatitude = -35,
-		Brightness = 1.9,
+		Brightness = 1.7,
 		Ambient = { 112, 110, 108 },
 		OutdoorAmbient = { 118, 116, 112 },
 		ShadowSoftness = 0.35,
@@ -63,9 +66,10 @@ Config.Map = {
 		AtmosphereHaze = 1.4,
 		AtmosphereColor = { 172, 182, 196 },
 		AtmosphereDecay = { 92, 108, 128 },
-		-- Gentle grade: a touch more contrast, slightly less saturation, like HoI4's gritty map.
-		Contrast = 0.1,
-		Saturation = -0.06,
+		-- Grade: more contrast, less saturation and a cool tint, like HoI4's dark, moody close zoom.
+		Contrast = 0.14,
+		Saturation = -0.12,
+		Tint = { 232, 238, 250 },
 	},
 }
 

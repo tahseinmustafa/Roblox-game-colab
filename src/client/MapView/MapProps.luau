@@ -46,11 +46,18 @@ local BUNKER_COLOR = Color3.fromRGB(148, 146, 140)
 local LOCO_COLOR = Color3.fromRGB(52, 54, 58)
 local WAGON_COLOR = Color3.fromRGB(122, 86, 62)
 local TRUCK_COLOR = Color3.fromRGB(92, 102, 74)
+-- Dark conifers like HoI4's close-up forests (user references 2026-12-03).
 local PINE_COLORS = {
-	Color3.fromRGB(52, 80, 50),
-	Color3.fromRGB(60, 88, 56),
-	Color3.fromRGB(46, 72, 46),
+	Color3.fromRGB(34, 56, 38),
+	Color3.fromRGB(40, 62, 42),
+	Color3.fromRGB(30, 50, 34),
 }
+local RUNWAY_COLOR = Color3.fromRGB(64, 64, 62)
+local RUNWAY_MARK_COLOR = Color3.fromRGB(196, 196, 186)
+local HANGAR_COLOR = Color3.fromRGB(150, 150, 146)
+local PLANE_COLOR = Color3.fromRGB(112, 116, 108)
+local RUNWAY_LENGTH = 16
+local AIRFIELD_CLEAR = 10 -- studs around an airfield kept free of trees
 local OAK_COLORS = {
 	Color3.fromRGB(72, 98, 56),
 	Color3.fromRGB(84, 108, 62),
@@ -286,6 +293,87 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end
 
+	-- Airfields (province airBase slot, or big cities): a runway with markings, a hangar, a tower and two parked
+	-- planes from plain parts, beside the town on fairly level ground.
+	local airfieldAt: { [number]: Vector3 } = {}
+	local function buildAirfield(model: Model, id: number, random: () -> number)
+		local p = provinces[id]
+		local layout = ProvinceLayout.get(ctx, id)
+		local baseX, baseZ, gap
+		if layout.townCenter then
+			baseX, baseZ, gap = layout.townCenter.X, layout.townCenter.Z, layout.townRadius + 9
+		else
+			baseX, baseZ, gap = p.center[1] * spp, p.center[2] * spp, 0
+		end
+		local half = RUNWAY_LENGTH * 0.5
+		for attempt = 0, 11 do
+			local angle = attempt * math.pi / 6 + random() * 0.3
+			local d = if attempt == 0 and gap == 0 then 0 else gap
+			local x, z = baseX + math.cos(angle) * d, baseZ + math.sin(angle) * d
+			local yaw = if random() < 0.5 then 0 else math.pi / 2
+			local ax, az = math.cos(yaw) * half, -math.sin(yaw) * half
+			local slotClear = true
+			for _, slot in layout.unitSlots do
+				local dx, dz = x - slot.X, z - slot.Z
+				if dx * dx + dz * dz < 64 then
+					slotClear = false
+				end
+			end
+			if
+				slotClear
+				and inside(id, x, z)
+				and inside(id, x + ax, z + az)
+				and inside(id, x - ax, z - az)
+				and not nearLine(x, z)
+			then
+				local y1, y2, y0 = ctx:groundY(x + ax, z + az), ctx:groundY(x - ax, z - az), ctx:groundY(x, z)
+				if math.abs(y1 - y2) < 1.5 and math.abs(y0 - (y1 + y2) * 0.5) < 1 then
+					local frame = CFrame.new(x, y0, z) * CFrame.Angles(0, yaw, 0)
+					fallbackPart(
+						model,
+						Vector3.new(RUNWAY_LENGTH, 0.16, 2.6),
+						frame * CFrame.new(0, 0.08, 0),
+						RUNWAY_COLOR
+					)
+					for k = -1, 1 do
+						fallbackPart(
+							model,
+							Vector3.new(1.6, 0.17, 0.22),
+							frame * CFrame.new(k * 4.5, 0.09, 0),
+							RUNWAY_MARK_COLOR
+						)
+					end
+					-- Hangar: a half-buried cylinder lying along the runway.
+					fallbackPart(
+						model,
+						Vector3.new(4.2, 3.2, 3.2),
+						frame * CFrame.new(1.5, 0, 3.4),
+						HANGAR_COLOR,
+						Enum.PartType.Cylinder
+					)
+					fallbackPart(
+						model,
+						Vector3.new(0.9, 1.8, 0.9),
+						frame * CFrame.new(5.2, 0.9, 3.0),
+						HANGAR_COLOR
+					)
+					for k = 0, 1 do
+						local at = frame * CFrame.new(-3 - k * 2.6, 0.25, 2.8)
+						fallbackPart(model, Vector3.new(1.6, 0.25, 0.3), at, PLANE_COLOR)
+						fallbackPart(
+							model,
+							Vector3.new(0.3, 0.12, 1.8),
+							at * CFrame.new(0.2, 0.05, 0),
+							PLANE_COLOR
+						)
+					end
+					airfieldAt[id] = Vector3.new(x, y0, z)
+					return
+				end
+			end
+		end
+	end
+
 	local function buildForest(model: Model, id: number, random: () -> number)
 		local p = provinces[id]
 		local layout = ProvinceLayout.get(ctx, id)
@@ -311,6 +399,13 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 			for _, slot in layout.unitSlots do
 				local dx, dz = sx - slot.X, sz - slot.Z
 				if dx * dx + dz * dz < unitExclSq then
+					return false
+				end
+			end
+			local air = airfieldAt[id]
+			if air then
+				local dx, dz = sx - air.X, sz - air.Z
+				if dx * dx + dz * dz < AIRFIELD_CLEAR * AIRFIELD_CLEAR then
 					return false
 				end
 			end
@@ -451,6 +546,11 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		if p.slots.port > 0 or p.slots.fort > 0 then
 			buildPortAndForts(model, id)
 		end
+		-- Cosmetic until the air game exists: the world map has no air base slots yet, so cities of
+		-- 5+ victory points get an airfield too.
+		if p.slots.airBase > 0 or p.victoryPoints >= 5 then
+			buildAirfield(model, id, random)
+		end
 		buildForest(model, id, random)
 		local moving = buildLinks(model, id, random)
 		if #moving > 0 then
@@ -467,6 +567,7 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 			movers[model] = nil
 			model:Destroy()
 			built[id] = nil
+			airfieldAt[id] = nil
 		end
 	end
 

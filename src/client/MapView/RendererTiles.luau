@@ -21,13 +21,16 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BorderField = require(Shared.Map.BorderField)
 local Config = require(Shared.Config)
+local LocalField = require(Shared.Map.LocalField)
 local MapForest = require(Shared.Map.MapForest)
 local MapRelief = require(Shared.Map.MapRelief)
 local MapStyle = require(Shared.Map.MapStyle)
 local FlatOverlay = require(script.Parent.FlatOverlay)
+local GroundDetail = require(script.Parent.GroundDetail)
 local MapContext = require(script.Parent.MapContext)
 local MapLinks = require(script.Parent.MapLinks)
 local MapSurface = require(script.Parent.MapSurface)
+local ProvinceLayout = require(script.Parent.ProvinceLayout)
 local RendererTypes = require(script.Parent.RendererTypes)
 
 local RendererTiles = {}
@@ -46,19 +49,44 @@ local DETAIL_Y = -THICKNESS / 2
 local OVERVIEW_DROP = 0.5
 local DETAIL_STAGGER = 0.05
 local OVERVIEW_STAGGER = 0.2
-local RELIEF_GRID = 32 -- 32x32 quad grid per 124-px tile (~15.5 studs/vert -> super smooth 3D hills!)
+local RELIEF_GRID = 48 -- 48x48 quads per 124-px tile: about 10 studs per vertex, sharper ridges
 local PAINT_SLICES = 2 -- 256 rows/frame across 2 Heartbeat frames (~2 ms/frame)
 
-local ALPHA = { sea = 0.16, province = 0.22, coast = 0.7, nation = 0.82 }
-local OVERVIEW_ALPHA = { sea = 0.12, province = 0.2, coast = 0.6, nation = 0.8 }
+local ALPHA = { sea = 0.16, province = 0.72, coast = 0.7, nation = 0.82 }
+local OVERVIEW_ALPHA = { sea = 0.12, province = 0.18, coast = 0.6, nation = 0.8 }
 -- Border/coast ink: full strength below INK_IN map pixels of smoothed distance, none past INK_OUT.
 local INK_IN, INK_OUT = 0.3, 0.85
 -- Forest canopy (MapForest): how much darker each channel gets under full woods.
 local FOREST_DARK_R, FOREST_DARK_G, FOREST_DARK_B = 0.42, 0.3, 0.42
 local NEIGHBORS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local RELIEF_STRENGTH = 0.45 -- subtle extra shade on top of baked basemap (full 0.9 if no basemap)
-local RIVER_ALPHA_TRIB = 0.62
-local RIVER_ALPHA_MAJOR = 0.88
+-- Close-up ground, woods, towns and rivers (HoI4 close-up references, 2026-12-03).
+local GROUND_MOTTLE = 0.22 -- brightness swing of the grass's darker rough patches
+local GROUND_GRAIN = 0.035
+local CROWN_CELL = 2.6 -- studs between painted tree crowns
+local CROWN_R, CROWN_G, CROWN_B = 34, 58, 42
+local TOWN_BLOCK = 3.5 -- studs per street block
+local TOWN_STREET = 0.45 -- studs of street on each side of a block
+local TOWN_SPREAD = 3.0 -- painted town radius (studs) = this * sqrt(buildings), at most TOWN_MAX
+local TOWN_MAX = 22
+-- River field (LocalField, map pixels): water below RIVER_WATER_IN..OUT, a brown bank to BANK_OUT.
+local RIVER_WATER_IN, RIVER_WATER_OUT, RIVER_BANK_OUT = 0.95, 1.2, 1.5
+local RIVER_SEED_MAJOR, RIVER_SEED_TRIB = 0, 1 -- Chamfer units: tributaries a little thinner
+local RIVER_BANK = { 120, 94, 68 }
+local RIVER_MARGIN = 8 -- map pixels of field around a tile
+
+-- Uniform cubic B-spline weight k (0..3) at fraction t.
+local function bspline(t: number, k: number): number
+	if k == 0 then
+		local u = 1 - t
+		return u * u * u / 6
+	elseif k == 1 then
+		return (3 * t * t * t - 6 * t * t + 4) / 6
+	elseif k == 2 then
+		return (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6
+	end
+	return t * t * t / 6
+end
 local OVERVIEW_RIVER_ALPHA = 0.52
 
 type PaintJob = {
@@ -84,6 +112,16 @@ type Tile = {
 	surface: MapSurface.Surface?,
 	open: { left: boolean, right: boolean, top: boolean, bottom: boolean },
 	destroyed: boolean,
+	river: LocalField.Field?, -- detail tiles: smoothed distance to rivers
+	towns: { Town }, -- detail tiles: painted towns reaching into the tile
+}
+
+type Town = {
+	x: number, -- map pixels
+	y: number,
+	r: number, -- painted radius, map pixels
+	reachSq: number, -- (r * 1.25)^2: outside this no pixel of the town is drawn
+	seed: number,
 }
 
 function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
@@ -463,24 +501,28 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						r = r00 * w00 + r10 * w10 + r01 * w01 + r11 * w11
 						g = g00 * w00 + g10 * w10 + g01 * w01 + g11 * w11
 						b = b00 * w00 + b10 * w10 + b01 * w01 + b11 * w11
-						r, g, b = shadePolitical(id00, r, g, b, distPx, mapU, mapV, false)
+						r, g, b = shadePolitical(id00, r, g, b, distPx, mapU, mapV, true)
 					else
 						-- Smooth bilinearly blended political fill across borders/coastlines!
 						local r00, g00, b00 = sampleBaseRgb(id00, fx0, fy0)
-						r00, g00, b00 = shadePolitical(id00, r00, g00, b00, distPx, mapU, mapV, false)
+						r00, g00, b00 = shadePolitical(id00, r00, g00, b00, distPx, mapU, mapV, true)
 						local r10, g10, b10 = sampleBaseRgb(id10, fx1, fy0)
-						r10, g10, b10 = shadePolitical(id10, r10, g10, b10, distPx, mapU, mapV, false)
+						r10, g10, b10 = shadePolitical(id10, r10, g10, b10, distPx, mapU, mapV, true)
 						local r01, g01, b01 = sampleBaseRgb(id01, fx0, fy1)
-						r01, g01, b01 = shadePolitical(id01, r01, g01, b01, distPx, mapU, mapV, false)
+						r01, g01, b01 = shadePolitical(id01, r01, g01, b01, distPx, mapU, mapV, true)
 						local r11, g11, b11 = sampleBaseRgb(id11, fx1, fy1)
-						r11, g11, b11 = shadePolitical(id11, r11, g11, b11, distPx, mapU, mapV, false)
+						r11, g11, b11 = shadePolitical(id11, r11, g11, b11, distPx, mapU, mapV, true)
 						r = r00 * w00 + r10 * w10 + r01 * w01 + r11 * w11
 						g = g00 * w00 + g10 * w10 + g01 * w01 + g11 * w11
 						b = b00 * w00 + b10 * w10 + b01 * w01 + b11 * w11
 					end
 
-					-- Close-up touches. The basemap already carries terrain, relief, rock and snow; the
-					-- old farmland parcels and street grids read as a checker pattern (user, 2026-12-03).
+					-- Close-up ground (playtest feedback 2026-12-03, HoI4 close-up references): grass
+					-- mottled with darker rough patches, woods as a dark floor under a carpet of tree
+					-- crowns lit from the north-west, towns as street grids with roofs. Each touch is
+					-- at stud scale (gx, gy are image pixels = studs at SUB 4).
+					local gx = i + tile.x0 * sub
+					local gy = j + tile.y0 * sub
 					if sea then
 						if distPx <= 4 then
 							local shoal = (1 - distPx / 4) * 0.18
@@ -488,62 +530,152 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 							g += (78 - g) * shoal
 							b += (100 - b) * shoal
 						end
+						local light = 1 + MapStyle.grain(gx, gy) * (grainAmt * 0.8)
+						r *= light
+						g *= light
+						b *= light
 					else
-						-- Woods: dark canopy with a fine leafy speckle where MapProps plants trees.
+						local su, sv = mapU * spp, mapV * spp
+						local rough = MapForest.noise(su, sv, 9, 77) * 0.6
+							+ MapForest.noise(su, sv, 3, 78) * 0.4
+						local light = 1
+							+ (0.5 - rough) * GROUND_MOTTLE
+							+ MapStyle.grain(gx, gy) * GROUND_GRAIN
+						r *= light
+						g *= light
+						b *= light
+
 						local wood = MapForest.density(relief, mapU, mapV, terrainOf[id])
 						if wood > 0 then
-							local leaf = 1
-								+ MapStyle.grain(i + tile.x0 * sub, j + tile.y0 * sub) * 0.12 * wood
-							r *= (1 - FOREST_DARK_R * wood) * leaf
-							g *= (1 - FOREST_DARK_G * wood) * leaf
-							b *= (1 - FOREST_DARK_B * wood) * leaf
+							r *= 1 - FOREST_DARK_R * wood
+							g *= 1 - FOREST_DARK_G * wood
+							b *= 1 - FOREST_DARK_B * wood
+							-- Two offset layers of round crowns so the carpet has no visible grid.
+							local crownA = math.min(wood * 1.5, 0.95)
+							for layer = 0, 1 do
+								local off = layer * CROWN_CELL * 0.5
+								local seed = 11 + layer * 10
+								local cx = (gx + off) // CROWN_CELL
+								local cy = (gy + off) // CROWN_CELL
+								if MapForest.hash(cx, cy, seed + 3) < wood * 1.15 then
+									local rad = 0.95 + MapForest.hash(cx, cy, seed + 2) * 0.5
+									local ox = gx
+										+ off
+										+ 0.5
+										- (cx + 0.5) * CROWN_CELL
+										- (MapForest.hash(cx, cy, seed) - 0.5)
+									local oy = gy
+										+ off
+										+ 0.5
+										- (cy + 0.5) * CROWN_CELL
+										- (MapForest.hash(cx, cy, seed + 1) - 0.5)
+									local dd = math.sqrt(ox * ox + oy * oy) / rad
+									if dd < 1 then
+										local tone = 0.85 + MapForest.hash(cx, cy, seed + 4) * 0.3
+										local lc = (1.2 - 0.4 * dd - (ox + oy) / rad * 0.22) * tone
+										r += (CROWN_R * lc - r) * crownA
+										g += (CROWN_G * lc - g) * crownA
+										b += (CROWN_B * lc - b) * crownA
+									end
+								end
+							end
 						end
-						-- Towns: a slightly darker, greyer patch under the 3D buildings.
-						local uRadSq = urbanRadSq[id]
-						if uRadSq > 0 then
-							local dxU = mapU - urbanCX[id]
-							local dyU = mapV - urbanCY[id]
-							local dSq = dxU * dxU + dyU * dyU
-							if dSq < uRadSq then
-								local sa = (1 - math.sqrt(dSq / uRadSq)) * 0.35
-								r += (70 - r) * sa
-								g += (66 - g) * sa
-								b += (60 - b) * sa
+
+						-- Towns: a street grid of small roofs, spilling past the province edge for big cities.
+						for _, town in tile.towns do
+							local du = mapU - town.x
+							local dv = mapV - town.y
+							local dSq = du * du + dv * dv
+							if dSq < town.reachSq then
+								local edge = math.sqrt(dSq) / town.r
+									+ (MapForest.noise(su, sv, 6, 91) - 0.5) * 0.5
+								if edge < 1 then
+									local tu = du * spp + 0.5
+									local tv = dv * spp + 0.5
+									local pu = tu % TOWN_BLOCK
+									local pv = tv % TOWN_BLOCK
+									local street = math.abs(pu - TOWN_BLOCK * 0.5)
+											> TOWN_BLOCK * 0.5 - TOWN_STREET
+										or math.abs(pv - TOWN_BLOCK * 0.5)
+											> TOWN_BLOCK * 0.5 - TOWN_STREET
+									local tr, tg, tb
+									if street then
+										tr, tg, tb = 70, 68, 64
+									else
+										local pick =
+											MapForest.hash(tu // TOWN_BLOCK, tv // TOWN_BLOCK, town.seed)
+										local shade = 0.85
+											+ MapForest.hash(math.floor(tu), math.floor(tv), 22) * 0.3
+										if pick < 0.35 then
+											tr, tg, tb = 118 * shade, 74 * shade, 60 * shade
+										elseif pick < 0.7 then
+											tr, tg, tb = 96 * shade, 92 * shade, 88 * shade
+										else
+											tr, tg, tb = 132 * shade, 120 * shade, 104 * shade
+										end
+									end
+									local fade = math.clamp((1 - edge) * 3, 0, 1) * 0.9
+									r += (tr - r) * fade
+									g += (tg - g) * fade
+									b += (tb - b) * fade
+								end
 							end
 						end
 					end
-
-					-- High-frequency subtle surface micro-grain (1 stud/px so ground feels tactile, not blurry).
-					local fineGrain = MapStyle.grain(i + tile.x0 * sub, j + tile.y0 * sub) * (grainAmt * 0.8)
-					local light = 1 + fineGrain
 					if relief and not hasBasemap then
-						light *= MapRelief.shadeAt(relief, x, y, shadeStrength)
+						local shade = MapRelief.shadeAt(relief, x, y, shadeStrength)
+						r *= shade
+						g *= shade
+						b *= shade
 					end
-					r *= light
-					g *= light
-					b *= light
 
-					-- Smooth bilinearly sampled 2-tier 10m rivers (no 4-stud staircases).
-					if relief and not sea then
-						local t00 = MapRelief.riverTierAt(relief, fx0, fy0)
-						local t10 = MapRelief.riverTierAt(relief, fx1, fy0)
-						local t01 = MapRelief.riverTierAt(relief, fx0, fy1)
-						local t11 = MapRelief.riverTierAt(relief, fx1, fy1)
-						if t00 > 0 or t10 > 0 or t01 > 0 or t11 > 0 then
-							local rWeight = (if t00 > 0 then w00 else 0)
-								+ (if t10 > 0 then w10 else 0)
-								+ (if t01 > 0 then w01 else 0)
-								+ (if t11 > 0 then w11 else 0)
-							if rWeight > 0.34 then
-								local isMajor = math.max(t00, t10, t01, t11) >= 2
-								local peakA = if isMajor then RIVER_ALPHA_MAJOR else RIVER_ALPHA_TRIB
-								local ra = math.clamp((rWeight - 0.34) * 2.6, 0, 1) * peakA
-								local rr = if isMajor then riverMajR else riverTribR
-								local rg = if isMajor then riverMajG else riverTribG
-								local rb = if isMajor then riverMajB else riverTribB
-								r += (rr - r) * ra
-								g += (rg - g) * ra
-								b += (rb - b) * ra
+					-- Province lines: the 0.5 iso-line of a cubic B-spline of "same province as here",
+					-- a smooth curve about half a map pixel wide (no stairs). Only near a boundary: with
+					-- all four corners alike the spline stays above 0.69 and no line can show.
+					if not allSame and not sea then
+						local bfx = mapU - 0.5
+						local bfy = mapV - 0.5
+						local bix = math.floor(bfx)
+						local biy = math.floor(bfy)
+						local share = 0
+						local ttx, tty = bfx - bix, bfy - biy
+						for bj = 0, 3 do
+							local wy = bspline(tty, bj)
+							local ny = math.clamp(biy + bj - 1, 0, height - 1)
+							for bi = 0, 3 do
+								local nid = idAt(math.clamp(bix + bi - 1, 0, width - 1), ny)
+								if nid == id or isSea[nid] then
+									share += bspline(ttx, bi) * wy
+								end
+							end
+						end
+						local pa = (1 - MapStyle.smoothstep(0.07, 0.16, math.abs(share - 0.5))) * alphas[2]
+						if pa > 0 then
+							r += (borderR[2] - r) * pa
+							g += (borderG[2] - g) * pa
+							b += (borderB[2] - b) * pa
+						end
+					end
+
+					-- Rivers: grey-blue water with a brown bank, from the tile's smoothed river field.
+					local riverField = tile.river
+					if riverField and not sea then
+						local rd = LocalField.sample(riverField, mapU, mapV)
+						if rd < RIVER_BANK_OUT then
+							local water = 1 - MapStyle.smoothstep(RIVER_WATER_IN, RIVER_WATER_OUT, rd)
+							local bank = math.max(
+								0,
+								1 - MapStyle.smoothstep(RIVER_WATER_OUT, RIVER_BANK_OUT, rd) - water
+							) * 0.85
+							r += (RIVER_BANK[1] - r) * bank
+							g += (RIVER_BANK[2] - g) * bank
+							b += (RIVER_BANK[3] - b) * bank
+							if water > 0 then
+								local streak = 1
+									+ (MapForest.noise(mapU * spp, mapV * spp, 2, 55) - 0.5) * 0.12
+								r += (riverTribR * streak - r) * water
+								g += (riverTribG * streak - g) * water
+								b += (riverTribB * streak - b) * water
 							end
 						end
 					end
@@ -569,22 +701,20 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						r += (borderR[code] - r) * a
 						g += (borderG[code] - g) * a
 						b += (borderB[code] - b) * a
-					elseif not allSame then
-						-- Thin, faint province and sea-zone lines from the 2x2 corner weights.
+					elseif not allSame and sea then
+						-- Thin, faint sea-zone lines from the 2x2 corner weights.
 						local sameW = w00
 							+ (if id10 == id00 then w10 else 0)
 							+ (if id01 == id00 then w01 else 0)
 							+ (if id11 == id00 then w11 else 0)
-						if sameW > 0.02 and sameW < 0.98 then
-							local code = if isSea[id00] then 1 else 2
+						if sameW > 0.02 and sameW < 0.98 and isSea[id00] then
 							local band = math.clamp(1 - math.abs(sameW - 0.5) / 0.14, 0, 1)
-							local a = band * alphas[code]
-							r += (borderR[code] - r) * a
-							g += (borderG[code] - g) * a
-							b += (borderB[code] - b) * a
+							local a = band * alphas[1]
+							r += (borderR[1] - r) * a
+							g += (borderG[1] - g) * a
+							b += (borderB[1] - b) * a
 						end
 					end
-
 					local offset = (i - i0) * cols * 4 + column
 					local alpha = if tile.surface then 255 * edgeAlpha(tile, i, j) else 255
 					buffer.writeu8(region, offset, math.clamp(math.floor(r + 0.5), 0, 255))
@@ -800,6 +930,79 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	root.Name = "TilesRenderer"
 	root.Parent = ctx.root
 
+	-- Towns painted on close-up tiles: every land province with victory points or urban ground,
+	-- centred where MapProps puts the buildings (ProvinceLayout.townCenter).
+	local townIds: { number } = {}
+	local townRadius: { [number]: number } = {}
+	for id = 1, count do
+		local p = provinces[id]
+		if p.kind == "land" and (p.victoryPoints > 0 or p.terrain == "urban") then
+			local bld = Config.Props.TownBase + p.victoryPoints * 2 + (if p.terrain == "urban" then 6 else 0)
+			table.insert(townIds, id)
+			townRadius[id] = math.min(TOWN_SPREAD * math.sqrt(bld), TOWN_MAX) / spp
+		end
+	end
+	local townCache: { [number]: Town } = {}
+	local noTown: { [number]: boolean } = {}
+	local function townOf(id: number): Town?
+		local cached = townCache[id]
+		if cached or noTown[id] then
+			return cached
+		end
+		local tc = ProvinceLayout.get(ctx, id).townCenter
+		if not tc then
+			noTown[id] = true
+			return nil
+		end
+		local r = townRadius[id]
+		local town: Town = { x = tc.X / spp, y = tc.Z / spp, r = r, reachSq = (r * 1.25) ^ 2, seed = id }
+		townCache[id] = town
+		return town
+	end
+	local function townsNear(x0: number, y0: number, w: number, h: number): { Town }
+		local reach = TOWN_MAX / spp * 1.25 + RIVER_MARGIN
+		local list: { Town } = {}
+		for _, id in townIds do
+			local b = provinces[id].bounds
+			if
+				b[3] >= x0 - reach
+				and b[1] <= x0 + w + reach
+				and b[4] >= y0 - reach
+				and b[2] <= y0 + h + reach
+			then
+				local town = townOf(id)
+				if town then
+					table.insert(list, town)
+				end
+			end
+		end
+		return list
+	end
+
+	-- Rivers never change, so each close-up tile keeps its own small smoothed river field.
+	local function riverFieldFor(x0: number, y0: number, w: number, h: number): LocalField.Field?
+		local rl = relief
+		if not rl or not rl.rivers then
+			return nil
+		end
+		return LocalField.build(
+			x0 - RIVER_MARGIN,
+			y0 - RIVER_MARGIN,
+			w + 2 * RIVER_MARGIN,
+			h + 2 * RIVER_MARGIN,
+			function(x: number, y: number): number
+				if x < 0 or y < 0 or x >= width or y >= height then
+					return -1
+				end
+				local tier = MapRelief.riverTierAt(rl, x, y)
+				if tier == 0 or isSea[idAt(x, y)] then
+					return -1
+				end
+				return if tier >= 2 then RIVER_SEED_MAJOR else RIVER_SEED_TRIB
+			end
+		)
+	end
+
 	local CLOSED = { left = false, right = false, top = false, bottom = false }
 	local paintQueue: { PaintJob } = {}
 
@@ -874,6 +1077,8 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			surface = surface,
 			open = open or CLOSED,
 			destroyed = false,
+			river = if isDetail then riverFieldFor(x0, y0, w, h) else nil,
+			towns = if isDetail then townsNear(x0, y0, w, h) else {},
 		}
 
 		if sliced then
@@ -920,6 +1125,24 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		if isDetail and surface then
 			MapSurface.setTransparency(surface, 1)
 			MapSurface.fadeTo(surface, 0, FADE_SECONDS)
+		end
+		if isDetail then
+			-- Grass-scale flecks on tiles that are mostly land (they would speckle open sea).
+			local land, samples = 0, 0
+			for sy = 0, 7 do
+				for sx = 0, 7 do
+					local mx = math.clamp(math.floor(x0 + (sx + 0.5) * w / 8), 0, width - 1)
+					local my = math.clamp(math.floor(y0 + (sy + 0.5) * h / 8), 0, height - 1)
+					local sid = idAt(mx, my)
+					if sid > 0 and not isSea[sid] then
+						land += 1
+					end
+					samples += 1
+				end
+			end
+			if land / samples >= 0.25 then
+				GroundDetail.attach(part)
+			end
 		end
 		part.Parent = root
 		return tile

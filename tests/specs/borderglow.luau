@@ -98,8 +98,19 @@ return function(t, loader)
 			t.ok(w <= prev + 1e-9 and prev - w < 0.08, `wash at {i / 10} px: {w} after {prev}`)
 			prev = w
 		end
-		-- Overview and close-up use the same curve in the default theme (no seam between layers).
-		t.eq(MapStyle.borderGlowWash(3, true), MapStyle.borderGlowWash(3, false))
+		-- Close up the colour is mostly a band at the border: same lip strength or stronger, a much
+		-- lighter interior, and still monotonic.
+		t.ok(MapStyle.borderGlowWash(0, true) >= MapStyle.borderGlowWash(0, false), "close-up lip")
+		t.ok(
+			MapStyle.borderGlowWash(10, true) < 0.5 * MapStyle.borderGlowWash(10, false),
+			"close-up interior"
+		)
+		local prevClose = MapStyle.borderGlowWash(0, true)
+		for i = 1, 100 do
+			local w = MapStyle.borderGlowWash(i / 10, true)
+			t.ok(w <= prevClose + 1e-9 and prevClose - w < 0.08, `close-up wash at {i / 10} px: {w}`)
+			prevClose = w
+		end
 	end)
 
 	t.test("country tint keeps the terrain's light and shade", function()
