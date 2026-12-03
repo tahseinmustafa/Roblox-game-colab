@@ -56,11 +56,12 @@ local line, placeLine = CounterStyles.line, CounterStyles.placeLine
 
 -- NATO-style: infantry cross, armor oval, motorized bar, mountain peak.
 local function drawNato(box: Frame, symbol: Schema.UnitSymbol, w: number, h: number, ink: Color3)
+	local thick = if h < 16 then 1 else 1.5 -- compact counters (UnitCounters) use a 22 x 12 box
 	local function cross(scale: number)
 		local cw, ch = w * scale, h * scale
 		local x0, y0 = (w - cw) / 2, (h - ch) / 2
-		placeLine(line(box, "CrossA", 1.5, ink), Vector2.new(x0, y0), Vector2.new(x0 + cw, y0 + ch))
-		placeLine(line(box, "CrossB", 1.5, ink), Vector2.new(x0, y0 + ch), Vector2.new(x0 + cw, y0))
+		placeLine(line(box, "CrossA", thick, ink), Vector2.new(x0, y0), Vector2.new(x0 + cw, y0 + ch))
+		placeLine(line(box, "CrossB", thick, ink), Vector2.new(x0, y0 + ch), Vector2.new(x0 + cw, y0))
 	end
 	local function oval(sw: number, sh: number)
 		local o = Instance.new("Frame")
@@ -73,7 +74,7 @@ local function drawNato(box: Frame, symbol: Schema.UnitSymbol, w: number, h: num
 		corner.CornerRadius = UDim.new(0.5, 0)
 		corner.Parent = o
 		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 1.5
+		stroke.Thickness = thick
 		stroke.Color = ink
 		stroke.Parent = o
 		o.Parent = box
@@ -88,7 +89,7 @@ local function drawNato(box: Frame, symbol: Schema.UnitSymbol, w: number, h: num
 		cross(0.55)
 	elseif symbol == "motorized" then
 		cross(1)
-		placeLine(line(box, "Motorized", 1.5, ink), Vector2.new(w / 2, 0), Vector2.new(w / 2, h))
+		placeLine(line(box, "Motorized", thick, ink), Vector2.new(w / 2, 0), Vector2.new(w / 2, h))
 	elseif symbol == "mountain" then
 		cross(1)
 		local peak = Instance.new("TextLabel")
@@ -96,9 +97,9 @@ local function drawNato(box: Frame, symbol: Schema.UnitSymbol, w: number, h: num
 		peak.BackgroundTransparency = 1
 		peak.AnchorPoint = Vector2.new(0.5, 1)
 		peak.Position = UDim2.new(0.5, 0, 1, 4)
-		peak.Size = UDim2.fromOffset(12, 12)
+		peak.Size = UDim2.fromOffset(h, h)
 		peak.Font = Enum.Font.GothamBold
-		peak.TextSize = 14
+		peak.TextSize = h + 2
 		peak.TextColor3 = ink
 		peak.Text = "^"
 		peak.Parent = box

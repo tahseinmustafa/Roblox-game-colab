@@ -53,8 +53,11 @@ export type UnitCounters = {
 
 local UnitCounters = {}
 
-local WIDTH, HEIGHT = 50, 40
-local STACK_GAP = 6
+-- Compact HoI4-sized counters (user, 2026-12-03: counters were oversized): symbol, count and two
+-- thin bars. Several counters in one province stack in a column.
+local WIDTH, HEIGHT = 42, 20
+local STACK_GAP = 2
+local SYMBOL_W, SYMBOL_H = 22, 12
 local SMOOTHING = 12 -- per second; higher follows the server faster
 local COUNTER_TINT = 0.8 -- nation color share; the rest is the map's plains color
 local CLUSTER_PIXELS = 64 -- counters of one nation closer than this on screen merge when zoomed out
@@ -79,8 +82,8 @@ type Counter = {
 
 local function bar(parent: Instance, y: number, color: Color3): Frame
 	local back = Instance.new("Frame")
-	back.Position = UDim2.fromOffset(4, y)
-	back.Size = UDim2.new(1, -8, 0, 4)
+	back.Position = UDim2.fromOffset(2, y)
+	back.Size = UDim2.new(1, -4, 0, 2)
 	back.BackgroundColor3 = INK
 	back.BorderSizePixel = 0
 	back.Parent = parent
@@ -111,18 +114,18 @@ local function newCounter(
 	button.Text = ""
 	button.BorderSizePixel = 0
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 3)
+	corner.CornerRadius = UDim.new(0, 2)
 	corner.Parent = button
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Thickness = 1.5
+	stroke.Thickness = 1
 	stroke.Color = INK
 	stroke.Parent = button
 
 	local box = Instance.new("Frame")
 	box.Name = "Symbol"
-	box.Position = UDim2.fromOffset(4, 4)
-	box.Size = UDim2.fromOffset(26, 18)
+	box.Position = UDim2.fromOffset(2, 2)
+	box.Size = UDim2.fromOffset(SYMBOL_W, SYMBOL_H)
 	local styleInk = Color3.fromRGB(style.ink[1], style.ink[2], style.ink[3])
 	box.BackgroundColor3 = Color3.fromRGB(style.paper[1], style.paper[2], style.paper[3])
 	box.BorderSizePixel = 0
@@ -131,16 +134,16 @@ local function newCounter(
 	boxStroke.Thickness = 1
 	boxStroke.Color = styleInk
 	boxStroke.Parent = box
-	style.draw(box, symbol, 26, 18, styleInk)
+	style.draw(box, symbol, SYMBOL_W, SYMBOL_H, styleInk)
 	box.Parent = button
 
 	local count = Instance.new("TextLabel")
 	count.Name = "Count"
 	count.BackgroundTransparency = 1
-	count.Position = UDim2.fromOffset(30, 4)
-	count.Size = UDim2.fromOffset(20, 18)
+	count.Position = UDim2.fromOffset(SYMBOL_W + 2, 1)
+	count.Size = UDim2.fromOffset(WIDTH - SYMBOL_W - 4, 14)
 	count.Font = Enum.Font.GothamBold
-	count.TextSize = 14
+	count.TextSize = 11
 	count.TextColor3 = PAPER
 	count.TextStrokeTransparency = 0.4
 	count.Parent = button
@@ -149,8 +152,8 @@ local function newCounter(
 		button = button,
 		stroke = stroke,
 		count = count,
-		strengthBar = bar(button, 26, STRENGTH),
-		organizationBar = bar(button, 33, ORGANIZATION),
+		strengthBar = bar(button, 15, STRENGTH),
+		organizationBar = bar(button, 17, ORGANIZATION),
 		symbol = symbol,
 		nation = nation,
 	}
@@ -377,8 +380,8 @@ function UnitCounters.new(
 				g.battle, g.attacking = battle, attacking
 				g.cluster, g.hidden = nil, false
 				local viewport, onScreen = camera:WorldToScreenPoint(position + Vector3.new(0, lift, 0))
-				local offset = (i - (#stack + 1) / 2) * (WIDTH + STACK_GAP)
-				g.screen = Vector2.new(viewport.X + offset, viewport.Y)
+				local offset = (i - (#stack + 1) / 2) * (HEIGHT + STACK_GAP)
+				g.screen = Vector2.new(viewport.X, viewport.Y + offset)
 				g.visible = onScreen
 				stats[g] = {
 					strength = strength,
@@ -482,7 +485,7 @@ function UnitCounters.new(
 				local n = st.divisions
 				c.button.Position = UDim2.fromOffset(g.screen.X, g.screen.Y)
 				c.count.Text = if n > 1 then tostring(n) else ""
-				c.count.TextSize = if n >= 100 then 11 elseif n >= 10 then 13 else 14
+				c.count.TextSize = if n >= 100 then 9 elseif n >= 10 then 10 else 11
 				c.strengthBar.Size = UDim2.fromScale(math.clamp(st.strength / n, 0, 1), 1)
 				c.organizationBar.Size = UDim2.fromScale(math.clamp(st.organization / n, 0, 1), 1)
 				c.button.BackgroundTransparency = if st.retreating then 0.45 else 0
