@@ -63,8 +63,9 @@ end
 local cache: { [any]: { [number]: Layout } } = setmetatable({}, { __mode = "k" }) :: any
 
 local function groundAt(ctx: Source, wx: number, wz: number): number
-	if ctx.groundY then
-		return ctx:groundY(wx, wz)
+	local fn = ctx.groundY
+	if fn then
+		return fn(ctx, wx, wz)
 	end
 	return 0
 end

@@ -65,6 +65,60 @@ type Squad = {
 
 -- Place a Blender kit MeshPart (with simple primitive fallback if Mesh APIs are disabled).
 local UNIT_SCALE = 1.35
+-- Imported soldier art (AI pilot, issue #33): a Model or MeshPart named AIRifleman directly inside
+-- ReplicatedStorage.UnitArt (added in Studio with the 3D Importer; see assets/models/ai/README.md).
+-- Direct children only: the importer names the MeshPart inside the model AIRifleman too, so a
+-- recursive search would still find it after the model is renamed to switch the art off.
+-- When it is there, every kit rifleman uses it instead of the unit_infantry kit mesh.
+local SOLDIER_HEIGHT = 2.2 -- studs before UNIT_SCALE, the kit infantry height
+local soldierArt: Model? = nil
+local soldierArtChecked = false
+
+local function getSoldierArt(): Model?
+	if soldierArtChecked then
+		return soldierArt
+	end
+	soldierArtChecked = true
+	local unitArt = ReplicatedStorage:FindFirstChild("UnitArt")
+	local found = unitArt and unitArt:FindFirstChild("AIRifleman")
+	if not found then
+		return nil
+	end
+	local art: Model
+	if found:IsA("Model") then
+		art = found:Clone()
+	elseif found:IsA("BasePart") then
+		art = Instance.new("Model")
+		found:Clone().Parent = art
+	else
+		return nil
+	end
+	for _, d in art:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		elseif d:IsA("LuaSourceContainer") or d:IsA("Bone") then
+			d:Destroy()
+		end
+	end
+	local _, size = art:GetBoundingBox()
+	if size.Y <= 0 then
+		return nil
+	end
+	art:ScaleTo(art:GetScale() * SOLDIER_HEIGHT * UNIT_SCALE / size.Y)
+	-- The imported soldier faces +Z (glTF front); squads face -Z, so turn it round
+	-- (playtest #32 round 9: the AI riflemen stood with their backs to the enemy).
+	art:PivotTo(art:GetPivot() * CFrame.Angles(0, math.pi, 0))
+	-- Feet at y = 0, centred on x/z.
+	local cf, scaled = art:GetBoundingBox()
+	art:TranslateBy(Vector3.new(-cf.Position.X, scaled.Y / 2 - cf.Position.Y, -cf.Position.Z))
+	art.WorldPivot = CFrame.new()
+	soldierArt = art
+	return art
+end
+
 local function placeKitMesh(
 	model: Model,
 	meshId: string,
@@ -74,6 +128,13 @@ local function placeKitMesh(
 	fallbackSize: Vector3,
 	yaw: number?
 ): BasePart
+	local art = if meshId == "unit_infantry" then getSoldierArt() else nil
+	if art then
+		local s = art:Clone()
+		s:PivotTo(CFrame.new(offset * UNIT_SCALE) * CFrame.Angles(0, yaw or 0, 0))
+		s.Parent = model
+		return s.PrimaryPart or s:FindFirstChildWhichIsA("BasePart", true) :: BasePart
+	end
 	local mp = KitRegistry.get(meshId, skinId, color)
 	if mp then
 		mp.Size *= UNIT_SCALE

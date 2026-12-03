@@ -911,7 +911,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 			local grow = if MapSurface.useDecal() then padMap else 0
 			p.Size = Vector3.new((w + 2 * grow) * spp, THICKNESS, (h + 2 * grow) * spp)
 			p.CFrame = CFrame.new((x0 + w / 2) * spp, y, (y0 + h / 2) * spp)
-			surface = MapSurface.attach(p, image, Vector2.new(ih, iw), pad)
+			surface = MapSurface.attach(p, image, Vector2.new(ih, iw), pad, not isDetail) -- overview: decal only (round 10)
 			part = p
 		end
 
