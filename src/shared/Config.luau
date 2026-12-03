@@ -106,13 +106,13 @@ Config.Match = {
 -- the 3D map shows. Studs at avatar scale.
 Config.Props = {
 	Enabled = true,
-	Radius = 520, -- studs around where the camera looks so cities & forests fill tactical view
+	Radius = 380, -- studs around where the camera looks (towns, woods, vehicles); woods are dense, so not 520
 	TownBase = 4, -- buildings in a town with no victory points; +2 per victory point, +6 if urban
 	TownSpread = 2.2, -- town radius = this * sqrt(buildings)
-	ForestAreaPerPatch = 120, -- map pixels of forest province per tree patch
-	ForestMaxPatches = 5,
-	TreesPerPatch = 6, -- 6 to 11 trees per patch
-	PatchRadius = 7,
+	-- Woods (MapForest density, every green province): a tree candidate every TreeSpacing studs,
+	-- kept with the local forest density as probability; at most TreesPerProvince per province.
+	TreeSpacing = 5.5,
+	TreesPerProvince = 160,
 	-- Rail and road network (MapLinks), in province hops.
 	RailLinksPerTown = 3,
 	RailMaxHops = 9,

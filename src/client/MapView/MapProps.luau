@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config)
+local MapForest = require(ReplicatedStorage:WaitForChild("Shared").Map.MapForest)
 local MapRaster = require(ReplicatedStorage:WaitForChild("Shared").Map.MapRaster)
 local KitRegistry = require(script.Parent.KitRegistry)
 local MapContext = require(script.Parent.MapContext)
@@ -156,13 +157,8 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 	local buckets: { [number]: { number } } = {}
 	local columns = math.ceil(ctx.map.width / BUCKET)
 	for id, p in provinces do
-		local wanted = p.victoryPoints > 0
-			or p.terrain == "urban"
-			or p.terrain == "forest"
-			or p.slots.port > 0
-			or p.slots.fort > 0
-			or links.byProvince[id] ~= nil
-		if p.kind == "land" and wanted then
+		-- Every land province: woods (MapForest) can grow anywhere green.
+		if p.kind == "land" then
 			local key = (p.center[2] // BUCKET) * columns + p.center[1] // BUCKET
 			local list = buckets[key]
 			if not list then
@@ -321,30 +317,39 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 			return not nearLine(sx, sz)
 		end
 
-		local patches = math.clamp(math.floor(p.area / cfg.ForestAreaPerPatch), 1, cfg.ForestMaxPatches)
-		for _ = 1, patches * 3 do
-			if patches <= 0 then
-				break
-			end
-			local px = (b[1] + random() * (b[3] - b[1])) * spp
-			local pz = (b[2] + random() * (b[4] - b[2])) * spp
-			if treeSpotOk(px, pz) then
-				patches -= 1
-				local trees = cfg.TreesPerPatch + math.floor(random() * cfg.TreesPerPatch)
-				for _ = 1, trees do
-					local angle = random() * math.pi * 2
-					local d = cfg.PatchRadius * math.sqrt(random())
-					local x, z = px + math.cos(angle) * d, pz + math.sin(angle) * d
-					if treeSpotOk(x, z) then
-						local gy = ctx:groundY(x, z)
-						placeProp(
-							model,
-							treeMesh,
-							CFrame.new(x, gy, z) * CFrame.Angles(0, random() * math.pi * 2, 0),
-							treePalette[1 + math.floor(random() * #treePalette)],
-							treeFallback,
-							Enum.PartType.Ball
-						)
+		-- Trees where MapForest says there are woods (the painted dark canopy underneath), on a
+		-- jittered grid, so forests read as forests from the tilted camera.
+		local spacing = cfg.TreeSpacing
+		local x0, z0 = b[1] * spp, b[2] * spp
+		local nx = math.max(1, math.floor((b[3] - b[1]) * spp / spacing))
+		local nz = math.max(1, math.floor((b[4] - b[2]) * spp / spacing))
+		local placed = 0
+		for iz = 0, nz - 1 do
+			for ix = 0, nx - 1 do
+				if placed >= cfg.TreesPerProvince then
+					return
+				end
+				local x = x0 + (ix + 0.15 + random() * 0.7) * spacing
+				local z = z0 + (iz + 0.15 + random() * 0.7) * spacing
+				local wood = MapForest.density(ctx.relief, x / spp, z / spp, p.terrain)
+				if wood > 0.05 and random() < wood and treeSpotOk(x, z) then
+					placed += 1
+					local gy = ctx:groundY(x, z)
+					local scale = 0.85 + random() * 0.5
+					local tree = placeProp(
+						model,
+						treeMesh,
+						CFrame.new(x, gy, z) * CFrame.Angles(0, random() * math.pi * 2, 0),
+						treePalette[1 + math.floor(random() * #treePalette)],
+						treeFallback * scale,
+						Enum.PartType.Ball
+					)
+					if tree:IsA("MeshPart") then
+						local pivot = tree:GetPivot()
+						local offset = tree.PivotOffset
+						tree.Size *= scale
+						tree.PivotOffset = offset.Rotation + offset.Position * scale
+						tree:PivotTo(pivot)
 					end
 				end
 			end
@@ -446,9 +451,7 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		if p.slots.port > 0 or p.slots.fort > 0 then
 			buildPortAndForts(model, id)
 		end
-		if p.terrain == "forest" then
-			buildForest(model, id, random)
-		end
+		buildForest(model, id, random)
 		local moving = buildLinks(model, id, random)
 		if #moving > 0 then
 			movers[model] = moving

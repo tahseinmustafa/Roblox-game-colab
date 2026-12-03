@@ -21,6 +21,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BorderField = require(Shared.Map.BorderField)
 local Config = require(Shared.Config)
+local MapForest = require(Shared.Map.MapForest)
 local MapRelief = require(Shared.Map.MapRelief)
 local MapStyle = require(Shared.Map.MapStyle)
 local FlatOverlay = require(script.Parent.FlatOverlay)
@@ -52,6 +53,8 @@ local ALPHA = { sea = 0.16, province = 0.22, coast = 0.7, nation = 0.82 }
 local OVERVIEW_ALPHA = { sea = 0.12, province = 0.2, coast = 0.6, nation = 0.8 }
 -- Border/coast ink: full strength below INK_IN map pixels of smoothed distance, none past INK_OUT.
 local INK_IN, INK_OUT = 0.3, 0.85
+-- Forest canopy (MapForest): how much darker each channel gets under full woods.
+local FOREST_DARK_R, FOREST_DARK_G, FOREST_DARK_B = 0.42, 0.3, 0.42
 local NEIGHBORS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local RELIEF_STRENGTH = 0.45 -- subtle extra shade on top of baked basemap (full 0.9 if no basemap)
 local RIVER_ALPHA_TRIB = 0.62
@@ -99,6 +102,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	local maxReliefH = Config.Map.MaxReliefHeight or MapRelief.MAX_RELIEF_HEIGHT
 
 	local isSea = table.create(count, false)
+	local terrainOf = table.create(count, "plains")
 	local urbanCX = table.create(count, -1)
 	local urbanCY = table.create(count, -1)
 	local urbanRadSq = table.create(count, 0)
@@ -110,6 +114,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		local p = provinces[id]
 		local sea = p.kind == "sea"
 		isSea[id] = sea
+		terrainOf[id] = p.terrain
 		if sea then
 			baseR[id], baseG[id], baseB[id] = MapStyle.SEA[1], MapStyle.SEA[2], MapStyle.SEA[3]
 		else
@@ -325,6 +330,14 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 					local r, g, b = sampleBaseRgb(id, x, y)
 					local distPx = buffer.readu8(softBuf, y * width + x) / BorderField.SCALE
 					r, g, b = shadePolitical(id, r, g, b, distPx, x, y, false)
+					if not isSea[id] then
+						local wood = MapForest.density(relief, x + 0.5, y + 0.5, terrainOf[id])
+						if wood > 0 then
+							r *= 1 - FOREST_DARK_R * wood
+							g *= 1 - FOREST_DARK_G * wood
+							b *= 1 - FOREST_DARK_B * wood
+						end
+					end
 
 					local light = 1 + MapStyle.grain(x // 2, y // 2) * grainAmt
 					local riverTier = 0
@@ -476,6 +489,15 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 							b += (100 - b) * shoal
 						end
 					else
+						-- Woods: dark canopy with a fine leafy speckle where MapProps plants trees.
+						local wood = MapForest.density(relief, mapU, mapV, terrainOf[id])
+						if wood > 0 then
+							local leaf = 1
+								+ MapStyle.grain(i + tile.x0 * sub, j + tile.y0 * sub) * 0.12 * wood
+							r *= (1 - FOREST_DARK_R * wood) * leaf
+							g *= (1 - FOREST_DARK_G * wood) * leaf
+							b *= (1 - FOREST_DARK_B * wood) * leaf
+						end
 						-- Towns: a slightly darker, greyer patch under the 3D buildings.
 						local uRadSq = urbanRadSq[id]
 						if uRadSq > 0 then
