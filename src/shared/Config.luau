@@ -7,7 +7,7 @@ Config.Version = "0.1.0"
 
 -- Which era pack and scenario the match place loads (data/<era>/<scenario>).
 Config.EraId = "ww2"
-Config.ScenarioId = "test"
+Config.ScenarioId = "world"
 
 -- Server simulation ticks per second (docs/design/13-tech-architecture.md#simulation).
 Config.TickRate = 5
@@ -35,9 +35,23 @@ Config.Map = {
 	TileSurface = "both",
 	-- Turns decal images to match the SurfaceGui/flat map: 90 (playtest #32 round 5, H18).
 	DecalRotation = 90,
-	-- Decals are lit, and at quality 1-2 (decal only) the sunlit map looked almost white next to
-	-- the flat map (round 6). Darkens the decal; the unlit SurfaceGui over it hides it elsewhere.
-	DecalTint = 0.62,
+	-- Decals are lit; under our matte war-room lighting (EnvironmentSpecularScale = 0) keep
+	-- them near full brightness so 3D tiles match the strategic FlatOverlay without dark seams.
+	DecalTint = 0.94,
+	-- HOI4 close-up visual overhaul (docs/design/20-hoi4-map-and-models.md):
+	DetailSubpixels = 4, -- 4x spatial supersampling (124 map px -> 512x512 = 1.0 stud/px, 1 MB each)
+	Relief3D = true, -- 32x32 EditableMesh 3D topographic terrain on detail tiles below FlatAbove
+	MaxReliefHeight = 20, -- peak Alpine/Himalayan elevation in studs
+	DefaultTheme = "default", -- "default" | "parchment_brass" | "night_ops"
+	-- Matte war-room lighting (fixes Playtest #32 H19 sun glare while giving 3D relief crisp shadows).
+	Lighting = {
+		EnvironmentSpecularScale = 0,
+		EnvironmentDiffuseScale = 0.35,
+		ClockTime = 14.5,
+		Brightness = 1.45,
+		Ambient = { 168, 165, 160 },
+		OutdoorAmbient = { 172, 168, 162 },
+	},
 }
 
 function Config.studsPerPixel(): number
@@ -77,7 +91,7 @@ Config.Match = {
 -- the 3D map shows. Studs at avatar scale.
 Config.Props = {
 	Enabled = true,
-	Radius = 320, -- studs around where the camera looks (round 7: ~1,000 props at 400 cost ~15 FPS)
+	Radius = 520, -- studs around where the camera looks so cities & forests fill tactical view
 	TownBase = 4, -- buildings in a town with no victory points; +2 per victory point, +6 if urban
 	TownSpread = 2.2, -- town radius = this * sqrt(buildings)
 	ForestAreaPerPatch = 120, -- map pixels of forest province per tree patch

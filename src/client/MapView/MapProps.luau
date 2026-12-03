@@ -1,22 +1,25 @@
 --!strict
--- Living map props (user's living-map notes, 2026-11-27): small towns at victory-point and urban
--- provinces, tree clumps in forest provinces, and trains and trucks on the rail lines and roads
--- (MapLinks, painted into the map images), built only near the camera while the 3D map
--- shows (below Config.Camera.FlatAbove, or walking). Cosmetic and client-side: plain parts, no
--- assets (free first), placed deterministically so every visit looks the same.
---
--- Sizes are in studs at avatar scale (like the unit miniatures), not map pixels.
+-- Living map props (docs/design/20-hoi4-map-and-models.md#22-24):
+-- * Towns (4-12 buildings max): pitched-roof prop_house_a / prop_house_b, smoking prop_factory,
+--   and iconic prop_capitol dome placed once at every nation.capital townCenter.
+-- * Ports & Forts: prop_port harbor piers on coastal port provinces, prop_bunker pillboxes on
+--   border fort provinces.
+-- * Forests: prop_tree_pine (boreal/hills/mountain) and prop_tree_oak (temperate) respecting
+--   town, unitSlot, and rail/road exclusion zones.
+-- * Steam Trains & Trucks: prop_locomotive (with steam puff!) + 2 prop_wagon boxcars along
+--   quadratic Bezier rail links, unit_truck along road links, all flush with 3D terrain (ctx:groundY).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config)
 local MapRaster = require(ReplicatedStorage:WaitForChild("Shared").Map.MapRaster)
+local KitRegistry = require(script.Parent.KitRegistry)
 local MapContext = require(script.Parent.MapContext)
 local MapLinks = require(script.Parent.MapLinks)
+local ProvinceLayout = require(script.Parent.ProvinceLayout)
 
 export type MapProps = {
-	-- On while the 3D map shows (not the flat screen map): props are built near the camera.
 	setActive: (self: MapProps, on: boolean) -> (),
 	instanceCount: (self: MapProps) -> number,
 	destroy: (self: MapProps) -> (),
@@ -24,28 +27,36 @@ export type MapProps = {
 
 local MapProps = {}
 
-local STEP_SECONDS = 0.25
-local BUILDS_PER_STEP = 3 -- provinces built per step, so a fast pan never stalls a frame
-local BUCKET = 64 -- map pixels per spatial bucket
+local STEP_SECONDS = 0.12
+local BUILDS_PER_STEP = 8
+local BUCKET = 64
 
 local BUILDING_COLORS = {
-	Color3.fromRGB(168, 150, 128),
-	Color3.fromRGB(150, 128, 108),
-	Color3.fromRGB(180, 170, 152),
-	Color3.fromRGB(132, 112, 96),
-	Color3.fromRGB(160, 140, 120),
+	Color3.fromRGB(178, 162, 140),
+	Color3.fromRGB(160, 140, 118),
+	Color3.fromRGB(188, 178, 160),
+	Color3.fromRGB(146, 128, 110),
+	Color3.fromRGB(170, 152, 132),
 }
-local ROOF_COLOR = Color3.fromRGB(110, 72, 60)
-local TRAIN_COLORS = { Color3.fromRGB(40, 40, 44), Color3.fromRGB(96, 70, 52), Color3.fromRGB(96, 70, 52) }
-local TRUCK_COLOR = Color3.fromRGB(88, 96, 70)
-local TREE_COLORS = {
-	Color3.fromRGB(62, 88, 52),
-	Color3.fromRGB(74, 98, 58),
-	Color3.fromRGB(56, 78, 50),
-	Color3.fromRGB(84, 104, 64),
+local FACTORY_COLOR = Color3.fromRGB(142, 124, 112)
+local CAPITOL_COLOR = Color3.fromRGB(216, 206, 186)
+local PORT_COLOR = Color3.fromRGB(154, 142, 126)
+local BUNKER_COLOR = Color3.fromRGB(148, 146, 140)
+local LOCO_COLOR = Color3.fromRGB(52, 54, 58)
+local WAGON_COLOR = Color3.fromRGB(122, 86, 62)
+local TRUCK_COLOR = Color3.fromRGB(92, 102, 74)
+local PINE_COLORS = {
+	Color3.fromRGB(52, 80, 50),
+	Color3.fromRGB(60, 88, 56),
+	Color3.fromRGB(46, 72, 46),
 }
+local OAK_COLORS = {
+	Color3.fromRGB(72, 98, 56),
+	Color3.fromRGB(84, 108, 62),
+	Color3.fromRGB(64, 88, 50),
+}
+local STEAM_COLOR = Color3.fromRGB(228, 228, 224)
 
--- Deterministic pseudo-random numbers per province.
 local function rng(seed: number): () -> number
 	local state = seed % 2147483646 + 1
 	return function(): number
@@ -54,7 +65,7 @@ local function rng(seed: number): () -> number
 	end
 end
 
-local function block(
+local function fallbackPart(
 	parent: Instance,
 	size: Vector3,
 	cframe: CFrame,
@@ -78,6 +89,50 @@ local function block(
 	return p
 end
 
+local function placeProp(
+	parent: Instance,
+	meshId: string,
+	cframe: CFrame,
+	color: Color3,
+	fallbackSize: Vector3,
+	fallbackShape: Enum.PartType?
+): BasePart
+	local mp = KitRegistry.get(meshId, nil, color)
+	if mp then
+		mp:PivotTo(cframe)
+		mp.Parent = parent
+		return mp
+	end
+	return fallbackPart(
+		parent,
+		fallbackSize,
+		cframe * CFrame.new(0, fallbackSize.Y * 0.5, 0),
+		color,
+		fallbackShape
+	)
+end
+
+-- Attach a gentle rising white smoke puff emitter (for factories and steam locomotives).
+local function attachSmokePuff(part: BasePart, rate: number, lifetime: number, size: number)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "SmokePuff"
+	emitter.Color = ColorSequence.new(STEAM_COLOR)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.5),
+		NumberSequenceKeypoint.new(1, size * 1.8),
+	})
+	emitter.Lifetime = NumberRange.new(lifetime * 0.8, lifetime * 1.2)
+	emitter.Rate = rate
+	emitter.Speed = NumberRange.new(1.2, 2.2)
+	emitter.SpreadAngle = Vector2.new(14, 14)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Parent = part
+end
+
 function MapProps.new(ctx: MapContext.MapContext): MapProps
 	local cfg = Config.Props
 	local spp = ctx.studsPerPixel
@@ -89,13 +144,23 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 
 	local links = MapLinks.get(ctx)
 
-	-- Candidate provinces by bucket of their centre.
+	-- Track capital provinces so each nation.capital gets an iconic prop_capitol at townCenter.
+	local isCapital: { [number]: boolean } = {}
+	for _, n in ctx.index.nations do
+		if n.capital then
+			isCapital[n.capital] = true
+		end
+	end
+
+	-- Candidate provinces by spatial bucket of their center.
 	local buckets: { [number]: { number } } = {}
 	local columns = math.ceil(ctx.map.width / BUCKET)
 	for id, p in provinces do
 		local wanted = p.victoryPoints > 0
 			or p.terrain == "urban"
 			or p.terrain == "forest"
+			or p.slots.port > 0
+			or p.slots.fort > 0
 			or links.byProvince[id] ~= nil
 		if p.kind == "land" and wanted then
 			local key = (p.center[2] // BUCKET) * columns + p.center[1] // BUCKET
@@ -108,50 +173,154 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end
 
-	-- Whether world point (sx, sz) in studs lies in province `id`.
 	local function inside(id: number, sx: number, sz: number): boolean
 		return MapRaster.idAt(ctx.raster, sx / spp, sz / spp) == id
 	end
 
+	local lineRaster = links.raster
+	local mapW, mapH = ctx.map.width, ctx.map.height
+	local function nearLine(sx: number, sz: number): boolean
+		local mx, mz = math.floor(sx / spp), math.floor(sz / spp)
+		for dy = -1, 1 do
+			local ny = mz + dy
+			if ny >= 0 and ny < mapH then
+				local rowOff = ny * mapW
+				for dx = -1, 1 do
+					local nx = mx + dx
+					if nx >= 0 and nx < mapW and buffer.readu8(lineRaster, rowOff + nx) > 0 then
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	local function buildTown(model: Model, id: number, random: () -> number)
 		local p = provinces[id]
-		local count =
-			math.clamp(cfg.TownBase + p.victoryPoints * 2 + (if p.terrain == "urban" then 6 else 0), 3, 40)
-		local cx, cz = p.center[1] * spp, p.center[2] * spp
-		local radius = cfg.TownSpread * math.sqrt(count)
-		for _ = 1, count * 2 do
-			if #model:GetChildren() >= count * 2 then
+		local layout = ProvinceLayout.get(ctx, id)
+		local tc = layout.townCenter
+		if not tc then
+			return
+		end
+		local cx, cz = tc.X, tc.Z
+		local radius = math.max(layout.townRadius, 3.0)
+		local maxBuildings =
+			math.clamp(cfg.TownBase + p.victoryPoints + (if p.terrain == "urban" then 4 else 0), 4, 12)
+		local placed = 0
+
+		-- Place iconic capitol dome once at townCenter of every nation.capital.
+		if isCapital[id] then
+			local gy = ctx:groundY(cx, cz)
+			placeProp(
+				model,
+				"prop_capitol",
+				CFrame.new(cx, gy, cz),
+				CAPITOL_COLOR,
+				Vector3.new(4.2, 6.2, 4.2)
+			)
+			placed += 1
+		end
+
+		-- Place smoking factory on factory/urban provinces.
+		if p.slots.factory > 0 or p.terrain == "urban" then
+			local angle = random() * math.pi * 2
+			local d = radius * 0.65
+			local fx, fz = cx + math.cos(angle) * d, cz + math.sin(angle) * d
+			if inside(id, fx, fz) then
+				local gy = ctx:groundY(fx, fz)
+				local fac = placeProp(
+					model,
+					"prop_factory",
+					CFrame.new(fx, gy, fz) * CFrame.Angles(0, random() * math.pi * 2, 0),
+					FACTORY_COLOR,
+					Vector3.new(3.6, 4.6, 4.2)
+				)
+				attachSmokePuff(fac, 2.2, 2.6, 1.0)
+				placed += 1
+			end
+		end
+
+		local minCenterGap = if isCapital[id] then 3.8 else 0
+		for _ = 1, maxBuildings * 3 do
+			if placed >= maxBuildings then
 				break
 			end
 			local angle = random() * math.pi * 2
-			local d = radius * math.sqrt(random())
+			local d = minCenterGap + (radius - minCenterGap) * math.sqrt(random())
 			local x, z = cx + math.cos(angle) * d, cz + math.sin(angle) * d
 			if inside(id, x, z) then
-				local w, l = 1.6 + random() * 2.4, 1.6 + random() * 2.4
-				-- Taller near the centre, like a town around its square.
-				local h = 1.5 + random() * 2.5 + (1 - d / radius) * p.victoryPoints * 0.25
+				local gy = ctx:groundY(x, z)
 				local turn =
-					CFrame.Angles(0, math.floor(random() * 4) * math.pi / 2 + (random() - 0.5) * 0.3, 0)
-				local base = CFrame.new(x, h / 2, z) * turn
-				block(
+					CFrame.Angles(0, math.floor(random() * 4) * math.pi / 2 + (random() - 0.5) * 0.25, 0)
+				local meshId = if random() < 0.55 then "prop_house_a" else "prop_house_b"
+				local fSize = if meshId == "prop_house_a"
+					then Vector3.new(2.4, 3.0, 2.6)
+					else Vector3.new(2.8, 3.6, 3.0)
+				placeProp(
 					model,
-					Vector3.new(w, h, l),
-					base,
-					BUILDING_COLORS[1 + math.floor(random() * #BUILDING_COLORS)]
+					meshId,
+					CFrame.new(x, gy, z) * turn,
+					BUILDING_COLORS[1 + math.floor(random() * #BUILDING_COLORS)],
+					fSize
 				)
-				block(
-					model,
-					Vector3.new(w + 0.2, 0.35, l + 0.2),
-					base * CFrame.new(0, h / 2 + 0.17, 0),
-					ROOF_COLOR
-				)
+				placed += 1
+			end
+		end
+	end
+
+	local function buildPortAndForts(model: Model, id: number)
+		local p = provinces[id]
+		local layout = ProvinceLayout.get(ctx, id)
+		if p.slots.port > 0 and layout.portSpot then
+			local ps = layout.portSpot
+			local gy = ctx:groundY(ps.X, ps.Z)
+			placeProp(
+				model,
+				"prop_port",
+				CFrame.new(ps.X, gy, ps.Z) * CFrame.Angles(0, layout.portYaw, 0),
+				PORT_COLOR,
+				Vector3.new(2.4, 2.2, 3.6)
+			)
+		end
+		if p.slots.fort > 0 then
+			for _, cf in layout.fortSpots do
+				placeProp(model, "prop_bunker", cf, BUNKER_COLOR, Vector3.new(2.0, 1.2, 2.0))
 			end
 		end
 	end
 
 	local function buildForest(model: Model, id: number, random: () -> number)
 		local p = provinces[id]
+		local layout = ProvinceLayout.get(ctx, id)
 		local b = p.bounds
+		local townExclSq = if layout.townCenter then (layout.townRadius + 3) ^ 2 else 0
+		local unitExclSq = 5.5 * 5.5
+		-- Conifers for northern latitudes (top 38% of world map) or hills/mountain; oaks for temperate.
+		local usePine = p.terrain == "mountain" or p.terrain == "hills" or (p.center[2] / mapH) < 0.36
+		local treeMesh = if usePine then "prop_tree_pine" else "prop_tree_oak"
+		local treePalette = if usePine then PINE_COLORS else OAK_COLORS
+		local treeFallback = if usePine then Vector3.new(2.0, 3.8, 2.0) else Vector3.new(2.6, 4.2, 2.6)
+
+		local function treeSpotOk(sx: number, sz: number): boolean
+			if not inside(id, sx, sz) then
+				return false
+			end
+			if layout.townCenter then
+				local dx, dz = sx - layout.townCenter.X, sz - layout.townCenter.Z
+				if dx * dx + dz * dz < townExclSq then
+					return false
+				end
+			end
+			for _, slot in layout.unitSlots do
+				local dx, dz = sx - slot.X, sz - slot.Z
+				if dx * dx + dz * dz < unitExclSq then
+					return false
+				end
+			end
+			return not nearLine(sx, sz)
+		end
+
 		local patches = math.clamp(math.floor(p.area / cfg.ForestAreaPerPatch), 1, cfg.ForestMaxPatches)
 		for _ = 1, patches * 3 do
 			if patches <= 0 then
@@ -159,20 +328,21 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 			end
 			local px = (b[1] + random() * (b[3] - b[1])) * spp
 			local pz = (b[2] + random() * (b[4] - b[2])) * spp
-			if inside(id, px, pz) then
+			if treeSpotOk(px, pz) then
 				patches -= 1
 				local trees = cfg.TreesPerPatch + math.floor(random() * cfg.TreesPerPatch)
 				for _ = 1, trees do
 					local angle = random() * math.pi * 2
 					local d = cfg.PatchRadius * math.sqrt(random())
 					local x, z = px + math.cos(angle) * d, pz + math.sin(angle) * d
-					if inside(id, x, z) then
-						local size = 2.2 + random() * 1.8
-						block(
+					if treeSpotOk(x, z) then
+						local gy = ctx:groundY(x, z)
+						placeProp(
 							model,
-							Vector3.new(size, size * 1.2, size),
-							CFrame.new(x, size * 0.55, z),
-							TREE_COLORS[1 + math.floor(random() * #TREE_COLORS)],
+							treeMesh,
+							CFrame.new(x, gy, z) * CFrame.Angles(0, random() * math.pi * 2, 0),
+							treePalette[1 + math.floor(random() * #treePalette)],
+							treeFallback,
 							Enum.PartType.Ball
 						)
 					end
@@ -181,59 +351,83 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end
 
-	-- Moving vehicles: parts that run back and forth along a link (see the Heartbeat below).
-	type Mover =
-		{ parts: { BasePart }, offsets: { CFrame }, a: Vector3, b: Vector3, t: number, speed: number }
+	type Mover = {
+		parts: { BasePart },
+		offsets: { CFrame },
+		link: MapLinks.Link,
+		tMin: number,
+		tMax: number,
+		t: number,
+		speed: number,
+	}
 	local movers: { [Model]: { Mover } } = {}
 
-	-- Vehicle of `cars` boxes (length, width, height each) following each other.
-	local function vehicle(
+	local function buildTrain(
 		model: Model,
-		a: Vector3,
-		b: Vector3,
-		cars: { Vector3 },
-		colors: { Color3 },
-		speed: number,
+		link: MapLinks.Link,
+		tMin: number,
+		tMax: number,
+		lengthStuds: number,
 		random: () -> number
 	): Mover
-		local list: { BasePart }, offsets: { CFrame } = {}, {}
-		local z = 0
-		for i, size in cars do
-			local part = block(model, size, CFrame.new(a), colors[(i - 1) % #colors + 1])
-			table.insert(list, part)
-			table.insert(offsets, CFrame.new(0, size.Y / 2 + 0.1, z + size.Z / 2))
-			z += size.Z + 0.25
-		end
+		local x0, y0 = MapLinks.evalBezier(link, tMin)
+		local startCF = CFrame.new(x0 * spp, ctx:groundY(x0 * spp, y0 * spp), y0 * spp)
+		local loco = placeProp(model, "prop_locomotive", startCF, LOCO_COLOR, Vector3.new(1.0, 1.45, 2.2))
+		attachSmokePuff(loco, 3.0, 1.4, 0.55)
+		local w1 = placeProp(model, "prop_wagon", startCF, WAGON_COLOR, Vector3.new(0.95, 1.2, 1.9))
+		local w2 = placeProp(model, "prop_wagon", startCF, WAGON_COLOR, Vector3.new(0.95, 1.2, 1.9))
 		return {
-			parts = list,
-			offsets = offsets,
-			a = a,
-			b = b,
-			t = random(),
-			speed = speed / math.max((b - a).Magnitude, 1),
+			parts = { loco, w1, w2 },
+			offsets = { CFrame.new(0, 0.05, 0), CFrame.new(0, 0.05, 2.35), CFrame.new(0, 0.05, 4.55) },
+			link = link,
+			tMin = tMin,
+			tMax = tMax,
+			t = random() * 2,
+			speed = cfg.TrainSpeed / math.max(lengthStuds, 1),
 		}
 	end
 
-	-- Trains and trucks on the links listed under province `id` (MapLinks: each link once).
-	local NO_LINKS: { MapLinks.Link } = {}
-	local function point(province: number): Vector3
-		local c = provinces[province].center
-		return Vector3.new(c[1] * spp, 0, c[2] * spp)
+	local function buildRoadTruck(
+		model: Model,
+		link: MapLinks.Link,
+		tMin: number,
+		tMax: number,
+		lengthStuds: number,
+		random: () -> number
+	): Mover
+		local x0, y0 = MapLinks.evalBezier(link, tMin)
+		local startCF = CFrame.new(x0 * spp, ctx:groundY(x0 * spp, y0 * spp), y0 * spp)
+		local truck = placeProp(model, "unit_truck", startCF, TRUCK_COLOR, Vector3.new(1.5, 1.65, 3.1))
+		return {
+			parts = { truck },
+			offsets = { CFrame.new(0, 0.05, 0) },
+			link = link,
+			tMin = tMin,
+			tMax = tMax,
+			t = random() * 2,
+			speed = cfg.TruckSpeed / math.max(lengthStuds, 1),
+		}
 	end
+
+	local NO_LINKS: { MapLinks.Link } = {}
 	local function buildLinks(model: Model, id: number, random: () -> number): { Mover }
 		local list: { Mover } = {}
 		local own: { MapLinks.Link } = links.byProvince[id] or NO_LINKS
 		for _, link in own do
-			local a, b = point(link.a), point(link.b)
+			local len1 = math.sqrt((link.p1x - link.p0x) ^ 2 + (link.p1y - link.p0y) ^ 2)
+			local len2 = math.sqrt((link.p2x - link.p1x) ^ 2 + (link.p2y - link.p1y) ^ 2)
+			local totalStuds = math.max((len1 + len2) * spp, 1)
+			local radA = ProvinceLayout.get(ctx, link.a).townRadius
+			local radB = ProvinceLayout.get(ctx, link.b).townRadius
+			local tMin = math.clamp(radA / totalStuds, 0.02, 0.35)
+			local tMax = math.clamp(1 - radB / totalStuds, 0.65, 0.98)
+			local activeLen = totalStuds * math.max(tMax - tMin, 0.1)
 			if link.rail then
 				if random() < cfg.TrainChance then
-					local wagon = Vector3.new(1.1, 1.1, 2.2)
-					local cars = { Vector3.new(1.2, 1.4, 2.4), wagon, wagon, wagon }
-					table.insert(list, vehicle(model, a, b, cars, TRAIN_COLORS, cfg.TrainSpeed, random))
+					table.insert(list, buildTrain(model, link, tMin, tMax, activeLen, random))
 				end
 			elseif random() < cfg.TruckChance then
-				local cars = { Vector3.new(1, 1, 1.1), Vector3.new(1.1, 1.3, 2) }
-				table.insert(list, vehicle(model, a, b, cars, { TRUCK_COLOR }, cfg.TruckSpeed, random))
+				table.insert(list, buildRoadTruck(model, link, tMin, tMax, activeLen, random))
 			end
 		end
 		return list
@@ -248,6 +442,9 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		local random = rng(id * 7919 + 17)
 		if p.victoryPoints > 0 or p.terrain == "urban" then
 			buildTown(model, id, random)
+		end
+		if p.slots.port > 0 or p.slots.fort > 0 then
+			buildPortAndForts(model, id)
 		end
 		if p.terrain == "forest" then
 			buildForest(model, id, random)
@@ -270,7 +467,6 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end
 
-	-- Where the camera looks on the map plane, in map pixels.
 	local function focus(): (number?, number?)
 		local camera = workspace.CurrentCamera
 		if not camera then
@@ -305,7 +501,7 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 			return
 		end
 		local radius = cfg.Radius / spp
-		local wanted: { [number]: number } = {} -- id -> squared distance
+		local wanted: { [number]: number } = {}
 		local c0, c1 = (fx - radius) // BUCKET, (fx + radius) // BUCKET
 		local r0, r1 = (fz - radius) // BUCKET, (fz + radius) // BUCKET
 		for r = r0, r1 do
@@ -327,7 +523,6 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 				unbuild(id)
 			end
 		end
-		-- Nearest first, a few per step.
 		local missing = {}
 		for id, d2 in wanted do
 			if not built[id] then
@@ -342,7 +537,6 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 		end
 	end)
 
-	-- Move every vehicle back and forth along its link, all parts in one BulkMoveTo.
 	local moveParts: { BasePart } = {}
 	local moveFrames: { CFrame } = {}
 	local moving = RunService.Heartbeat:Connect(function(dt: number)
@@ -355,10 +549,20 @@ function MapProps.new(ctx: MapContext.MapContext): MapProps
 			for _, m in list do
 				m.t = (m.t + dt * m.speed) % 2
 				local forward = m.t < 1
-				local u = if forward then m.t else 2 - m.t
-				local from, to = if forward then m.a else m.b, if forward then m.b else m.a
-				local position = m.a:Lerp(m.b, u)
-				local base = CFrame.lookAt(position, position + (to - from))
+				local rawU = if forward then m.t else 2 - m.t
+				local u = m.tMin + (m.tMax - m.tMin) * rawU
+				local px, py = MapLinks.evalBezier(m.link, u)
+				local tx, ty = MapLinks.bezierTangent(m.link, u)
+				if not forward then
+					tx, ty = -tx, -ty
+				end
+				local wx, wz = px * spp, py * spp
+				local wy = ctx:groundY(wx, wz)
+				local position = Vector3.new(wx, wy, wz)
+				local dir = Vector3.new(tx, 0, ty)
+				local base = if dir.Magnitude > 1e-4
+					then CFrame.lookAt(position, position + dir)
+					else CFrame.new(position)
 				for i, part in m.parts do
 					table.insert(moveParts, part)
 					table.insert(moveFrames, base * m.offsets[i])

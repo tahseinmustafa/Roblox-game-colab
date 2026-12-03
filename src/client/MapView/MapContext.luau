@@ -20,11 +20,13 @@ export type MapContext = {
 	state: ProvinceClient.ProvinceClient,
 	studsPerPixel: number,
 	root: Folder,
-	relief: MapRelief.Relief?, -- shading and rivers, if the scenario has them
+	relief: MapRelief.Relief?, -- shading, basemap, elevation and rivers, if the scenario has them
+	theme: MapStyle.Theme, -- active cosmetic map theme preset
 
 	-- `wash`: country color strength (MapStyle.WASH if nil; MapStyle.WASH_CLOSE for close up).
 	fill: (self: MapContext, id: number, wash: number?) -> MapStyle.Rgb,
 	borderStyle: (self: MapContext, adjacency: Schema.Adjacency) -> MapStyle.BorderStyle,
+	groundY: (self: MapContext, worldX: number, worldZ: number) -> number,
 	toWorld: (self: MapContext, x: number, y: number, height: number?) -> Vector3,
 	toMap: (self: MapContext, position: Vector3) -> (number, number),
 	pick: (self: MapContext, ray: Ray) -> number,
@@ -48,6 +50,16 @@ local function borderStyle(self: MapContext, adjacency: Schema.Adjacency): MapSt
 	local kind =
 		MapStyle.borderKind(a.kind, b.kind, self.state.owners[adjacency.a], self.state.owners[adjacency.b])
 	return MapStyle.BORDERS[kind :: MapStyle.BorderKind]
+end
+
+-- 3D terrain elevation in studs at world coordinates (worldX, worldZ).
+-- Returns 0 when 3D relief is disabled or the map has no elevation heightmap.
+local function groundY(self: MapContext, worldX: number, worldZ: number): number
+	if not Config.Map.Relief3D or not self.relief or not self.relief.elevation then
+		return 0
+	end
+	local spp = self.studsPerPixel
+	return MapRelief.heightAt(self.relief, worldX / spp, worldZ / spp, Config.Map.MaxReliefHeight)
 end
 
 -- Map pixel (x right, y down) to world: x -> +X, y -> +Z, so north (image top) is -Z.
@@ -93,8 +105,10 @@ function MapContext.new(
 		studsPerPixel = Config.studsPerPixel(),
 		root = root,
 		relief = if reliefDef then MapRelief.decode(reliefDef, index.map.width, index.map.height) else nil,
+		theme = MapStyle.getTheme(Config.Map.DefaultTheme),
 		fill = fill,
 		borderStyle = borderStyle,
+		groundY = groundY,
 		toWorld = toWorld,
 		toMap = toMap,
 		pick = pick,

@@ -1,14 +1,9 @@
 --!strict
--- Unit miniatures (docs/design/19-ground-view.md). Each counter group gets a small squad built
--- from its division template: one fire team per brigade (riflemen, tanks, trucks, field guns), so
--- an armored division looks different from an infantry one. Squads in battle face the enemy and
--- fight: rifle flashes and tracers, tank and gun blasts, shell bursts on the other side, smoke.
---
--- Purely cosmetic and client-only: nothing is replicated, the server never sees it, and it costs
--- the same with 2 or 20+ players. Squads exist only near the camera (Config.Ground.ModelRadius,
--- at most MAX_SQUADS), effects come from a reused pool with a hard cap, and nothing runs while
--- the map is zoomed out. Shown in the ground view and at the map's tactical zoom.
--- Placeholder art built from plain parts: real models can replace the builders later.
+-- Tight 3-mesh WW2 Unit Mini-Dioramas (docs/design/20-hoi4-map-and-models.md#23).
+-- Replaces wide multi-row primitive lines (~20 studs, ~3,000+ parts) with cohesive <= 5.5 x 4.5
+-- stud Blender low-poly mini-dioramas (<= 3 unit meshes per stack, <= 180 instanced MeshParts total),
+-- anchored on land-verified ProvinceLayout.unitSlots flush with 3D terrain (ctx:groundY).
+-- Features: rotating tank turrets, muzzle flashes & tracers, shell craters, and cosmetic skin hooks.
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,41 +11,42 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Schema = require(Shared.Schema)
+local KitRegistry = require(script.Parent.KitRegistry)
 local MapContext = require(script.Parent.MapContext)
+local ProvinceLayout = require(script.Parent.ProvinceLayout)
 local UnitCounters = require(script.Parent.UnitCounters)
 
 export type UnitModels = {
 	setVisible: (self: UnitModels, visible: boolean) -> (), -- ground view on or off
 	setZoomVisible: (self: UnitModels, visible: boolean) -> (), -- map camera at tactical zoom
+	setNationSkin: (self: UnitModels, nation: number, skinId: string?) -> (), -- cosmetic skin hook
 }
 
 local UnitModels = {}
 
 local DARK = Color3.fromRGB(40, 38, 34)
-local SKIN = Color3.fromRGB(205, 170, 140)
-local SNOW = Color3.fromRGB(235, 235, 240)
+local SNOW = Color3.fromRGB(220, 224, 232)
 local FLASH = Color3.fromRGB(255, 214, 120)
 local TRACER = Color3.fromRGB(255, 236, 170)
 local BLAST = Color3.fromRGB(255, 150, 60)
-local SMOKE = Color3.fromRGB(120, 116, 110)
-local DUST = Color3.fromRGB(110, 92, 70)
+local FIRE = Color3.fromRGB(255, 120, 38)
+local SMOKE = Color3.fromRGB(115, 112, 108)
+local DUST = Color3.fromRGB(108, 90, 68)
+local CRATER = Color3.fromRGB(44, 38, 34)
 
-local SLOT = 4.2 -- studs between fire teams in the line
-local ROW = 6 -- studs between the squads of a stack
 local MAX_SQUADS = 60
 local MAX_EFFECTS = 160
-local MAX_ROWS = 2 -- squads shown per counter group (more divisions just add a row)
-local STACK_GAP = 24 -- studs between squads of different groups on the same spot
+local MAX_CRATERS = 36
 
-local template = Instance.new("Part")
-template.Anchored = true
-template.CanCollide = false
-template.CanQuery = false
-template.CanTouch = false
-template.CastShadow = true
-template.Material = Enum.Material.SmoothPlastic
-template.TopSurface = Enum.SurfaceType.Smooth
-template.BottomSurface = Enum.SurfaceType.Smooth
+local fallbackTemplate = Instance.new("Part")
+fallbackTemplate.Anchored = true
+fallbackTemplate.CanCollide = false
+fallbackTemplate.CanQuery = false
+fallbackTemplate.CanTouch = false
+fallbackTemplate.CastShadow = true
+fallbackTemplate.Material = Enum.Material.SmoothPlastic
+fallbackTemplate.TopSurface = Enum.SurfaceType.Smooth
+fallbackTemplate.BottomSurface = Enum.SurfaceType.Smooth
 
 type ShooterKind = "rifle" | "tank" | "gun"
 type Shooter = {
@@ -61,143 +57,156 @@ type Shooter = {
 type Squad = {
 	model: Model,
 	shooters: { Shooter },
-	at: Vector3?, -- last pivot position, to skip unchanged pivots
+	turret: BasePart?,
+	turretPivot: Vector3?, -- model space pivot of tank turret
+	at: Vector3?,
 	look: Vector3?,
 }
 
--- Add a part to `model` at `offset` (model space, y up, -z forward).
-local function part(model: Model, size: Vector3, offset: Vector3, color: Color3, shape: Enum.PartType?): Part
-	local p = template:Clone()
-	p.Size = size
-	p.Color = color
-	if shape then
-		p.Shape = shape
+-- Place a Blender kit MeshPart (with simple primitive fallback if Mesh APIs are disabled).
+local UNIT_SCALE = 1.35
+local function placeKitMesh(
+	model: Model,
+	meshId: string,
+	skinId: string?,
+	offset: Vector3,
+	color: Color3,
+	fallbackSize: Vector3,
+	yaw: number?
+): BasePart
+	local mp = KitRegistry.get(meshId, skinId, color)
+	if mp then
+		mp.Size *= UNIT_SCALE
+		mp.PivotOffset = CFrame.new(mp.PivotOffset.Position * UNIT_SCALE)
+		local cf = CFrame.new(offset * UNIT_SCALE) * CFrame.Angles(0, yaw or 0, 0)
+		mp:PivotTo(cf)
+		mp.Parent = model
+		return mp
 	end
-	p.CFrame = CFrame.new(offset)
+	local p = fallbackTemplate:Clone()
+	p.Size = fallbackSize * UNIT_SCALE
+	p.Color = color
+	p.CFrame = CFrame.new(offset * UNIT_SCALE + Vector3.new(0, p.Size.Y * 0.5, 0))
+		* CFrame.Angles(0, yaw or 0, 0)
 	p.Parent = model
 	return p
 end
 
-local function soldier(
-	model: Model,
-	shooters: { Shooter },
-	x: number,
-	z: number,
-	uniform: Color3,
-	cap: Color3?
-)
-	part(model, Vector3.new(0.9, 1.6, 0.6), Vector3.new(x, 1.5, z), uniform) -- body
-	part(model, Vector3.new(0.35, 0.8, 0.35), Vector3.new(x - 0.25, 0.4, z), DARK) -- legs
-	part(model, Vector3.new(0.35, 0.8, 0.35), Vector3.new(x + 0.25, 0.4, z), DARK)
-	part(model, Vector3.new(0.7, 0.7, 0.7), Vector3.new(x, 2.65, z), SKIN, Enum.PartType.Ball)
-	part(model, Vector3.new(0.85, 0.3, 0.85), Vector3.new(x, 3.0, z), cap or uniform) -- helmet
-	part(model, Vector3.new(0.15, 0.15, 1.6), Vector3.new(x + 0.5, 1.7, z - 0.4), DARK) -- rifle
-	table.insert(shooters, { kind = "rifle", muzzle = Vector3.new(x + 0.5, 1.7, z - 1.25), nextShot = 0 })
-end
-
-local function tank(model: Model, shooters: { Shooter }, x: number, z: number, color: Color3)
-	part(model, Vector3.new(2.6, 1.0, 4.2), Vector3.new(x, 0.9, z), color) -- hull
-	part(model, Vector3.new(0.6, 0.9, 4.4), Vector3.new(x - 1.3, 0.5, z), DARK) -- tracks
-	part(model, Vector3.new(0.6, 0.9, 4.4), Vector3.new(x + 1.3, 0.5, z), DARK)
-	part(model, Vector3.new(1.7, 0.8, 1.8), Vector3.new(x, 1.8, z + 0.3), color) -- turret
-	part(model, Vector3.new(0.25, 0.25, 2.4), Vector3.new(x, 1.85, z - 1.6), DARK) -- gun
-	table.insert(shooters, { kind = "tank", muzzle = Vector3.new(x, 1.85, z - 2.85), nextShot = 0 })
-end
-
-local function truck(model: Model, x: number, z: number, color: Color3, tracked: boolean?)
-	part(model, Vector3.new(1.9, 1.4, 2.4), Vector3.new(x, 1.35, z + 0.7), color) -- cargo
-	part(model, Vector3.new(1.9, 1.2, 1.3), Vector3.new(x, 1.25, z - 1.2), color:Lerp(DARK, 0.3)) -- cab
-	if tracked then
-		part(model, Vector3.new(0.4, 0.7, 2.6), Vector3.new(x - 0.95, 0.35, z + 0.7), DARK)
-		part(model, Vector3.new(0.4, 0.7, 2.6), Vector3.new(x + 0.95, 0.35, z + 0.7), DARK)
-	end
-	local axles: { number } = if tracked then { -1.2 } else { -1.2, 1.0 }
-	for _, wz in axles do
-		for _, wx in { -1.0, 1.0 } do
-			part(
-				model,
-				Vector3.new(0.35, 0.8, 0.8),
-				Vector3.new(x + wx, 0.4, z + wz),
-				DARK,
-				Enum.PartType.Cylinder
-			)
+-- Determine diorama archetype from division brigades.
+local function archetypeOf(brigades: { string }): string
+	local hasArmor, hasMech, hasMoto, hasArty, hasAT, hasMtn = false, false, false, false, false, false
+	for _, b in brigades do
+		if b == "armor" then
+			hasArmor = true
+		elseif b == "mechanized" then
+			hasMech = true
+		elseif b == "motorized" then
+			hasMoto = true
+		elseif b == "artillery" or b == "motorizedArtillery" then
+			hasArty = true
+		elseif b == "antiTank" then
+			hasAT = true
+		elseif b == "mountain" then
+			hasMtn = true
 		end
 	end
-end
-
-local function fieldGun(model: Model, shooters: { Shooter }, x: number, z: number, long: boolean)
-	local barrel = if long then 2.6 else 1.8
-	part(model, Vector3.new(1.6, 0.5, 0.4), Vector3.new(x, 0.75, z + 0.2), DARK) -- axle and shield
-	part(model, Vector3.new(1.4, 0.9, 0.12), Vector3.new(x, 1.2, z - 0.1), DARK:Lerp(SMOKE, 0.3))
-	part(model, Vector3.new(0.22, 0.22, barrel), Vector3.new(x, 1.15, z - barrel / 2), DARK)
-	for _, wx in { -0.8, 0.8 } do
-		part(
-			model,
-			Vector3.new(0.25, 1.0, 1.0),
-			Vector3.new(x + wx, 0.5, z + 0.2),
-			DARK,
-			Enum.PartType.Cylinder
-		)
+	if hasArmor then
+		return "armor"
+	elseif hasMech then
+		return "mechanized"
+	elseif hasMoto then
+		return "motorized"
+	elseif hasArty or hasAT then
+		return "artillery"
+	elseif hasMtn then
+		return "mountain"
 	end
-	part(model, Vector3.new(0.18, 0.18, 1.6), Vector3.new(x - 0.3, 0.35, z + 1.1), DARK) -- trail
-	part(model, Vector3.new(0.18, 0.18, 1.6), Vector3.new(x + 0.3, 0.35, z + 1.1), DARK)
-	table.insert(shooters, { kind = "gun", muzzle = Vector3.new(x, 1.15, z - barrel), nextShot = 0 })
+	return "infantry"
 end
 
--- One fire team for a brigade, centered at (x, z).
-local function fireTeam(
-	model: Model,
-	shooters: { Shooter },
-	brigade: string,
-	x: number,
-	z: number,
-	color: Color3
-)
-	if brigade == "armor" then
-		tank(model, shooters, x, z, color)
-	elseif brigade == "motorized" then
-		truck(model, x, z + 1.2, color)
-		soldier(model, shooters, x - 0.6, z - 1.6, color)
-		soldier(model, shooters, x + 0.7, z - 1.9, color)
-	elseif brigade == "mechanized" then
-		truck(model, x, z + 1.2, color, true)
-		soldier(model, shooters, x, z - 1.8, color)
-	elseif brigade == "artillery" then
-		fieldGun(model, shooters, x, z, false)
-		soldier(model, shooters, x + 1.3, z + 1.4, color)
-	elseif brigade == "motorizedArtillery" then
-		fieldGun(model, shooters, x, z - 1.0, false)
-		truck(model, x, z + 2.6, color)
-	elseif brigade == "antiTank" then
-		fieldGun(model, shooters, x, z, true)
-		soldier(model, shooters, x - 1.2, z + 1.2, color)
-	elseif brigade == "mountain" then
-		soldier(model, shooters, x - 0.7, z, color, SNOW)
-		soldier(model, shooters, x + 0.7, z - 0.6, color, SNOW)
-	else -- infantry and anything new
-		soldier(model, shooters, x - 0.7, z, color)
-		soldier(model, shooters, x + 0.7, z - 0.6, color)
-	end
-end
-
-local function buildSquad(brigades: { string }, rows: number, color: Color3): Squad
+-- Build a tight <= 5.5 x 4.5 stud, max 3-unit mini-diorama (Section 2.3.1).
+local function buildDiorama(archetype: string, color: Color3, skinId: string?): Squad
 	local model = Instance.new("Model")
-	model.Name = "Squad"
+	model.Name = `Diorama_{archetype}`
 	local shooters: { Shooter } = {}
-	local n = #brigades
-	for row = 0, rows - 1 do
-		for k, brigade in brigades do
-			local x = (k - (n + 1) / 2) * SLOT
-			local z = row * ROW + (if k % 2 == 0 then 0.8 else 0)
-			fireTeam(model, shooters, brigade, x, z, color)
-		end
+	local turret: BasePart? = nil
+	local turretPivot: Vector3? = nil
+
+	local function addRifleman(x: number, z: number, tint: Color3, yaw: number?)
+		placeKitMesh(
+			model,
+			"unit_infantry",
+			skinId,
+			Vector3.new(x, 0, z),
+			tint,
+			Vector3.new(0.8, 2.2, 0.8),
+			yaw
+		)
+		table.insert(shooters, {
+			kind = "rifle",
+			muzzle = Vector3.new(x + 0.28, 1.55, z - 0.95) * UNIT_SCALE,
+			nextShot = 0,
+		})
 	end
-	-- Pivot at the ground center so PivotTo places it on the map.
+
+	if archetype == "armor" then
+		-- 1 centerpiece medium tank at (0, -0.25) + 2 escort riflemen at (-1.85, 0.95) & (1.85, 0.85)
+		placeKitMesh(
+			model,
+			"unit_tank_hull",
+			skinId,
+			Vector3.new(0, 0, -0.25),
+			color,
+			Vector3.new(2.0, 1.05, 3.5)
+		)
+		local rawPivot = Vector3.new(0, 1.05, -0.10)
+		turretPivot = rawPivot * UNIT_SCALE
+		turret = placeKitMesh(model, "unit_tank_turret", skinId, rawPivot, color, Vector3.new(1.2, 0.55, 2.2))
+		table.insert(
+			shooters,
+			{ kind = "tank", muzzle = Vector3.new(0, 1.33, -2.55) * UNIT_SCALE, nextShot = 0 }
+		)
+		addRifleman(-1.85, 0.95, color, 0.12)
+		addRifleman(1.85, 0.85, color, -0.10)
+	elseif archetype == "motorized" or archetype == "mechanized" then
+		-- 1 truck or halftrack at (-0.95, 0.65) + 2 riflemen at (1.05, -0.55) & (1.65, 0.75)
+		local vehId = if archetype == "mechanized" then "unit_halftrack" else "unit_truck"
+		placeKitMesh(model, vehId, skinId, Vector3.new(-0.95, 0, 0.65), color, Vector3.new(1.5, 1.65, 3.1))
+		addRifleman(1.05, -0.55, color, 0.08)
+		addRifleman(1.65, 0.75, color, -0.12)
+	elseif archetype == "artillery" then
+		-- 1 field gun at (0, -0.3) + 2 crewmen at (-1.35, 0.85) & (1.25, 0.85)
+		placeKitMesh(
+			model,
+			"unit_field_gun",
+			skinId,
+			Vector3.new(0, 0, -0.3),
+			color,
+			Vector3.new(1.5, 1.15, 2.6)
+		)
+		table.insert(shooters, { kind = "gun", muzzle = Vector3.new(0, 0.85, -1.85), nextShot = 0 })
+		addRifleman(-1.35, 0.85, color, 0.18)
+		addRifleman(1.25, 0.85, color, -0.18)
+	else
+		-- infantry / mountain: 3 soldiers in a tight V-wedge
+		local tint = if archetype == "mountain" then color:Lerp(SNOW, 0.35) else color
+		addRifleman(0, -0.8, tint, 0)
+		addRifleman(-1.35, 0.65, tint, 0.12)
+		addRifleman(1.35, 0.55, tint, -0.12)
+	end
+
 	model.WorldPivot = CFrame.new()
 	for _, s in shooters do
 		s.nextShot = os.clock() + math.random() * 1.5
 	end
-	return { model = model, shooters = shooters, at = nil, look = nil }
+	return {
+		model = model,
+		shooters = shooters,
+		turret = turret,
+		turretPivot = turretPivot,
+		at = nil,
+		look = nil,
+	}
 end
 
 -- Effects pool -----------------------------------------------------------------------------------
@@ -206,10 +215,10 @@ type Effect = {
 	part: Part,
 	born: number,
 	life: number,
-	from: Vector3, -- size at birth
-	to: Vector3, -- size at death
-	rise: number, -- studs per second upward
-	fade0: number, -- transparency at birth
+	from: Vector3,
+	to: Vector3,
+	rise: number,
+	fade0: number,
 }
 
 local function newEffects(folder: Folder)
@@ -232,7 +241,7 @@ local function newEffects(folder: Folder)
 		end
 		local p = table.remove(free)
 		if not p then
-			local made = template:Clone()
+			local made = fallbackTemplate:Clone()
 			made.CastShadow = false
 			p = made
 		end
@@ -257,20 +266,22 @@ local function newEffects(folder: Folder)
 
 	local function step(dt: number)
 		local now = os.clock()
-		for i = #active, 1, -1 do
+		local i = 1
+		while i <= #active do
 			local e = active[i]
 			local t = (now - e.born) / e.life
 			if t >= 1 then
 				e.part.Parent = nil
 				table.insert(free, e.part)
 				active[i] = active[#active]
-				active[#active] = nil
+				table.remove(active)
 			else
 				e.part.Size = e.from:Lerp(e.to, t)
-				e.part.Transparency = e.fade0 + (1 - e.fade0) * t * t
+				e.part.Transparency = e.fade0 + (1 - e.fade0) * t
 				if e.rise ~= 0 then
 					e.part.CFrame += Vector3.new(0, e.rise * dt, 0)
 				end
+				i += 1
 			end
 		end
 	end
@@ -286,7 +297,16 @@ local function newEffects(folder: Folder)
 	return spawn, step, clear
 end
 
--- Squads ---------------------------------------------------------------------------------------
+local function viewCenter(camera: Camera): Vector3
+	local pos = camera.CFrame.Position
+	local look = camera.CFrame.LookVector
+	if look.Y < -0.05 then
+		local t = math.min(-pos.Y / look.Y, 1500)
+		local hit = pos + look * t
+		return Vector3.new(hit.X, 0, hit.Z)
+	end
+	return Vector3.new(pos.X, 0, pos.Z)
+end
 
 function UnitModels.new(
 	ctx: MapContext.MapContext,
@@ -296,85 +316,88 @@ function UnitModels.new(
 	local folder = Instance.new("Folder")
 	folder.Name = "UnitModels"
 	folder.Parent = ctx.root
-	local effectsFolder = Instance.new("Folder")
-	effectsFolder.Name = "BattleEffects"
-	effectsFolder.Parent = ctx.root
-	local spawnEffect, stepEffects, clearEffects = newEffects(effectsFolder)
 
+	local archetypes: { [string]: string } = {}
+	for id, tmpl in templates do
+		archetypes[id] = archetypeOf(tmpl.brigades)
+	end
 	local nationColors: { Color3 } = {}
 	for i, n in ctx.index.nations do
 		nationColors[i] = MapContext.color3(n.color)
 	end
-	local brigadesOf: { [string]: { string } } = {}
-	for id, t in templates do
-		brigadesOf[id] = t.brigades
-	end
-	local centers: { Vector3 } = {}
-	for id, p in ctx.index.map.provinces do
-		centers[id] = ctx:toWorld(p.center[1], p.center[2], 0)
-	end
+	local nationSkins: { [number]: string } = {}
 
 	local squads: { [string]: Squad } = {}
+	local craters: { [number]: { Part } } = {} -- battle province -> dark shell-crater discs
+	local craterCount = 0
+	local spawnEffect, stepEffects, clearEffects = newEffects(folder)
 	local ground, zoomed = false, false
 
-	local function clear()
-		for key, squad in squads do
-			squad.model:Destroy()
-			squads[key] = nil
+	local function clearCraters()
+		for _, list in craters do
+			for _, p in list do
+				p:Destroy()
+			end
 		end
+		table.clear(craters)
+		craterCount = 0
+	end
+
+	local function clear()
+		for _, s in squads do
+			s.model:Destroy()
+		end
+		table.clear(squads)
+		clearCraters()
 		clearEffects()
 	end
 
-	-- Where the camera looks on the map (y = 0).
-	local function viewCenter(camera: Camera): Vector3
-		local cf = camera.CFrame
-		local look = cf.LookVector
-		if look.Y < -0.05 then
-			local hit = cf.Position + look * (cf.Position.Y / -look.Y)
-			return Vector3.new(hit.X, 0, hit.Z)
-		end
-		return Vector3.new(cf.Position.X, 0, cf.Position.Z)
-	end
-
-	-- Fire one shot from `shooter` of a squad at `enemy`.
 	local function fire(shooter: Shooter, pivot: CFrame, enemy: Vector3)
 		local muzzle = pivot:PointToWorldSpace(shooter.muzzle)
-		local spread = Vector3.new((math.random() - 0.5) * 8, 0, (math.random() - 0.5) * 8)
-		local target = Vector3.new(enemy.X, 1.2, enemy.Z) + spread
+		local spread = if shooter.kind == "rifle" then 4 else 6
+		local target = Vector3.new(
+			enemy.X + (math.random() - 0.5) * spread,
+			enemy.Y + 0.9,
+			enemy.Z + (math.random() - 0.5) * spread
+		)
+		local span = target - muzzle
+		local dist = span.Magnitude
+		if dist < 1 then
+			return
+		end
 		if shooter.kind == "rifle" then
 			spawnEffect(
 				CFrame.new(muzzle),
 				FLASH,
 				Enum.PartType.Ball,
-				Vector3.one * 0.5,
-				Vector3.one * 0.2,
+				Vector3.one * 0.45,
+				Vector3.one * 0.1,
 				0.07,
 				0,
 				0,
 				true
 			)
-			local length = math.min((target - muzzle).Magnitude, 10)
-			local dir = (target - muzzle).Unit
+			local beam = math.min(dist * 0.6, 22)
+			local mid = muzzle + span.Unit * (dist * (0.2 + math.random() * 0.5))
 			spawnEffect(
-				CFrame.lookAt(muzzle + dir * (2 + length / 2), target),
+				CFrame.lookAt(mid, target),
 				TRACER,
 				Enum.PartType.Block,
-				Vector3.new(0.08, 0.08, length),
-				Vector3.new(0.05, 0.05, length),
-				0.09,
+				Vector3.new(0.11, 0.11, beam),
+				Vector3.new(0.05, 0.05, beam),
+				0.10,
 				0,
-				0.2,
+				0.1,
 				true
 			)
 		else
-			local big = shooter.kind == "gun"
 			spawnEffect(
 				CFrame.new(muzzle),
-				FLASH,
+				BLAST,
 				Enum.PartType.Ball,
-				Vector3.one * (if big then 1.6 else 1.3),
-				Vector3.one * 0.4,
-				0.12,
+				Vector3.one * 1.1,
+				Vector3.one * 2.0,
+				0.14,
 				0,
 				0,
 				true
@@ -383,23 +406,23 @@ function UnitModels.new(
 				CFrame.new(muzzle),
 				SMOKE,
 				Enum.PartType.Ball,
-				Vector3.one * 0.8,
-				Vector3.one * 3.2,
-				1.4,
-				1.2,
+				Vector3.one * 0.7,
+				Vector3.one * 2.8,
+				1.3,
+				1.1,
 				0.3,
 				false
 			)
-			-- Shell burst where it lands, a moment later.
-			local landing = Vector3.new(target.X, 0.3, target.Z)
+			local landY = ctx:groundY(target.X, target.Z)
+			local landing = Vector3.new(target.X, landY + 0.3, target.Z)
 			task.delay(0.25, function()
 				spawnEffect(
 					CFrame.new(landing),
 					BLAST,
 					Enum.PartType.Ball,
 					Vector3.one * 0.6,
-					Vector3.one * 3.4,
-					0.35,
+					Vector3.one * 3.0,
+					0.32,
 					0,
 					0,
 					true
@@ -408,15 +431,41 @@ function UnitModels.new(
 					CFrame.new(landing),
 					DUST,
 					Enum.PartType.Ball,
-					Vector3.one * 1.2,
-					Vector3.one * 4.5,
-					1.6,
+					Vector3.one * 1.1,
+					Vector3.one * 4.0,
 					1.5,
+					1.4,
 					0.35,
 					false
 				)
 			end)
 		end
+	end
+
+	local function ensureBattleCraters(battleProv: number, front: Vector3)
+		if craters[battleProv] or craterCount >= MAX_CRATERS then
+			return
+		end
+		local list: { Part } = {}
+		for k = 1, 3 do
+			local angle = (battleProv * 1.7 + k * 2.1) % (math.pi * 2)
+			local r = 2.5 + k * 1.6
+			local cx = front.X + math.cos(angle) * r
+			local cz = front.Z + math.sin(angle) * r
+			local cy = ctx:groundY(cx, cz)
+			local disc = fallbackTemplate:Clone()
+			disc.Name = `Crater_{battleProv}_{k}`
+			disc.Shape = Enum.PartType.Cylinder
+			disc.CastShadow = false
+			disc.Color = CRATER
+			local rad = 1.6 + (k % 2) * 0.9
+			disc.Size = Vector3.new(0.14, rad, rad)
+			disc.CFrame = CFrame.new(cx, cy + 0.06, cz) * CFrame.Angles(0, 0, math.pi / 2)
+			disc.Parent = folder
+			table.insert(list, disc)
+			craterCount += 1
+		end
+		craters[battleProv] = list
 	end
 
 	local lastSmoke = 0
@@ -430,7 +479,6 @@ function UnitModels.new(
 		local radius = math.max(Config.Ground.ModelRadius, height * 1.2)
 		local now = os.clock()
 
-		-- Where each battle's attackers stand, so defenders can face them.
 		local attackSum: { [number]: Vector3 } = {}
 		local attackCount: { [number]: number } = {}
 		for _, g in counters.groups do
@@ -440,7 +488,6 @@ function UnitModels.new(
 			end
 		end
 
-		-- Nearest groups first, capped.
 		local near: { { key: string, group: UnitCounters.Group, d: number } } = {}
 		for key, g in counters.groups do
 			if g.world ~= Vector3.zero then
@@ -454,7 +501,6 @@ function UnitModels.new(
 			return a.d < b.d
 		end)
 
-		-- Groups sharing a spot (several templates in one province) stand side by side.
 		local stacks: { [string]: { string } } = {}
 		for i, entry in near do
 			if i > MAX_SQUADS then
@@ -464,11 +510,11 @@ function UnitModels.new(
 			stacks[stackKey] = stacks[stackKey] or {}
 			table.insert(stacks[stackKey], entry.key)
 		end
-		local sideways: { [string]: number } = {}
+		local slotIndexByKey: { [string]: number } = {}
 		for _, keys in stacks do
 			table.sort(keys)
 			for i, key in keys do
-				sideways[key] = (i - (#keys + 1) / 2) * STACK_GAP
+				slotIndexByKey[key] = i
 			end
 		end
 
@@ -482,32 +528,59 @@ function UnitModels.new(
 			seen[key] = true
 			local squad = squads[key]
 			if not squad then
-				local rows = math.min(#g.ids, MAX_ROWS)
-				local made =
-					buildSquad(brigadesOf[g.template] or { "infantry" }, rows, nationColors[g.nation] or DARK)
+				local arch = archetypes[g.template] or "infantry"
+				local made = buildDiorama(arch, nationColors[g.nation] or DARK, nationSkins[g.nation])
 				made.model.Parent = folder
 				squads[key] = made
 				squad = made
 			end
 			local s = squad :: Squad
-			local at = g.world + Vector3.new(sideways[key] or 0, 0, 0)
+			local at: Vector3
+			if g.nextProvince == 0 then
+				local layout = ProvinceLayout.get(ctx, g.location)
+				local slots = layout.unitSlots
+				local idx = slotIndexByKey[key] or 1
+				if #slots > 0 then
+					local chosen = slots[((idx - 1) % #slots) + 1]
+					at = Vector3.new(chosen.X, ctx:groundY(chosen.X, chosen.Z), chosen.Z)
+				else
+					at = Vector3.new(
+						layout.anchor.X,
+						ctx:groundY(layout.anchor.X, layout.anchor.Z),
+						layout.anchor.Z
+					)
+				end
+			else
+				at = Vector3.new(g.world.X, ctx:groundY(g.world.X, g.world.Z), g.world.Z)
+			end
 
-			-- Face the enemy in battle, otherwise where it is heading.
 			local enemy: Vector3? = nil
 			if g.battle ~= 0 then
 				if g.attacking then
-					enemy = centers[g.battle]
+					local bAnchor = ProvinceLayout.get(ctx, g.battle).anchor
+					enemy = Vector3.new(bAnchor.X, ctx:groundY(bAnchor.X, bAnchor.Z), bAnchor.Z)
 				elseif attackCount[g.battle] then
-					enemy = attackSum[g.battle] / attackCount[g.battle]
+					local avg = attackSum[g.battle] / attackCount[g.battle]
+					enemy = Vector3.new(avg.X, ctx:groundY(avg.X, avg.Z), avg.Z)
 				end
 			end
-			local look = enemy or (if g.facing then Vector3.new(g.facing.X, 0, g.facing.Z) else nil)
+			local look = enemy or (if g.facing then Vector3.new(g.facing.X, at.Y, g.facing.Z) else nil)
 			if s.at ~= at or s.look ~= look then
 				s.at, s.look = at, look
 				if look and (look - at).Magnitude > 0.1 then
-					s.model:PivotTo(CFrame.lookAt(at, Vector3.new(look.X, 0, look.Z)))
+					s.model:PivotTo(CFrame.lookAt(at, Vector3.new(look.X, at.Y, look.Z)))
 				else
 					s.model:PivotTo(CFrame.new(at))
+				end
+			end
+
+			-- Rotate tank turret toward the enemy in battle (with subtle scanning sway).
+			if s.turret and s.turretPivot and enemy and g.inBattle then
+				local worldPivot = s.model:GetPivot():PointToWorldSpace(s.turretPivot)
+				local aimTarget = Vector3.new(enemy.X, worldPivot.Y, enemy.Z)
+				if (aimTarget - worldPivot).Magnitude > 0.2 then
+					local sway = math.sin(now * 1.4 + i) * 0.08
+					s.turret:PivotTo(CFrame.lookAt(worldPivot, aimTarget) * CFrame.Angles(0, sway, 0))
 				end
 			end
 
@@ -518,14 +591,15 @@ function UnitModels.new(
 						fire(shooter, pivot, enemy)
 						local base = if shooter.kind == "rifle"
 							then 0.7
-							elseif shooter.kind == "tank" then 2.6
-							else 3.2
-						shooter.nextShot = now + base + math.random() * base * 1.2
+							elseif shooter.kind == "tank" then 2.4
+							else 3.0
+						shooter.nextShot = now + base + math.random() * base * 1.1
 					end
 				end
-				battleFronts[g.battle] = (at + enemy) / 2
+				battleFronts[g.battle] = (at + enemy) * 0.5
 			end
 		end
+
 		for key, squad in squads do
 			if not seen[key] then
 				squad.model:Destroy()
@@ -533,22 +607,48 @@ function UnitModels.new(
 			end
 		end
 
-		-- Drifting smoke over each nearby battle.
-		if now - lastSmoke > 0.5 then
+		-- Active Battle Scars: craters, flickering orange fire glow, and rising war smoke.
+		for bProv, list in craters do
+			if not battleFronts[bProv] then
+				for _, p in list do
+					p:Destroy()
+				end
+				craterCount -= #list
+				craters[bProv] = nil
+			end
+		end
+		if now - lastSmoke > 0.45 then
 			lastSmoke = now
-			for _, front in battleFronts do
-				local offset = Vector3.new((math.random() - 0.5) * 14, 1, (math.random() - 0.5) * 14)
+			for bProv, front in battleFronts do
+				ensureBattleCraters(bProv, front)
+				local fx = front.X + (math.random() - 0.5) * 10
+				local fz = front.Z + (math.random() - 0.5) * 10
+				local fy = ctx:groundY(fx, fz)
 				spawnEffect(
-					CFrame.new(front + offset),
+					CFrame.new(fx, fy + 1.0, fz),
 					SMOKE,
 					Enum.PartType.Ball,
-					Vector3.one * 2,
-					Vector3.one * 7,
-					3.5,
-					1.0,
+					Vector3.one * 1.6,
+					Vector3.one * 5.8,
+					3.4,
+					1.1,
 					0.45,
 					false
 				)
+				-- Flickering battle fire glow on nearby town/battleground.
+				if math.random() < 0.45 then
+					spawnEffect(
+						CFrame.new(fx, fy + 0.5, fz),
+						FIRE,
+						Enum.PartType.Ball,
+						Vector3.one * 0.9,
+						Vector3.one * 1.8,
+						0.35,
+						0.6,
+						0.15,
+						true
+					)
+				end
 			end
 		end
 		stepEffects(dt)
@@ -565,6 +665,17 @@ function UnitModels.new(
 		zoomed = value
 		if not (ground or zoomed) then
 			clear()
+		end
+	end
+	function self.setNationSkin(_: UnitModels, nation: number, skinId: string?)
+		nationSkins[nation] = skinId or "default"
+		-- Rebuild squads for that nation on next frame.
+		for key, s in squads do
+			local g = counters.groups[key]
+			if g and g.nation == nation then
+				s.model:Destroy()
+				squads[key] = nil
+			end
 		end
 	end
 	return self :: any

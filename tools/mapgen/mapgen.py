@@ -622,8 +622,11 @@ def render_outputs(src: Path, map_def, nations) -> dict[str, str]:
 
 
 def render_relief(src: Path, width: int, height: int) -> str | None:
-    """Relief.luau from relief.png and riverlines.png, or None if the map has no relief."""
-    relief_path, rivers_path = src / "relief.png", src / "riverlines.png"
+    """Relief.luau from relief.png, basemap.png, elevation.png, and riverlines.png."""
+    relief_path = src / "relief.png"
+    rivers_path = src / "riverlines.png"
+    basemap_path = src / "basemap.png"
+    elevation_path = src / "elevation.png"
     if not relief_path.exists():
         return None
     shade = np.asarray(Image.open(relief_path).convert("L"), dtype=np.uint8)
@@ -631,18 +634,56 @@ def render_relief(src: Path, width: int, height: int) -> str | None:
     scale = width // rw
     if scale < 1 or rw * scale != width or (height + scale - 1) // scale != rh:
         raise MapError(f"relief.png is {rw}x{rh}; expected the map size ({width}x{height}) divided by a whole number")
-    out = {"scale": scale, "width": rw, "height": rh, "shade": base64.b64encode(shade.tobytes()).decode("ascii")}
+    out: dict[str, object] = {
+        "scale": scale,
+        "width": rw,
+        "height": rh,
+        "shade": base64.b64encode(shade.tobytes()).decode("ascii"),
+    }
+    if basemap_path.exists():
+        bm_img = Image.open(basemap_path)
+        if bm_img.mode != "P":
+            bm_img = bm_img.convert("P", palette=Image.Palette.ADAPTIVE, colors=256)
+        bm = np.asarray(bm_img, dtype=np.uint8)
+        if bm.shape != (height, width):
+            raise MapError(f"basemap.png is {bm.shape[1]}x{bm.shape[0]}; expected {width}x{height}")
+        pal = bm_img.getpalette() or []
+        pal = (pal + [0] * (768 - len(pal)))[:768]
+        out["palette"] = base64.b64encode(bytes(pal)).decode("ascii")
+        out["basemap"] = base64.b64encode(bm.tobytes()).decode("ascii")
+    if elevation_path.exists():
+        elev = np.asarray(Image.open(elevation_path).convert("L"), dtype=np.uint8)
+        if elev.shape != (rh, rw):
+            raise MapError(f"elevation.png is {elev.shape[1]}x{elev.shape[0]}; expected {rw}x{rh}")
+        out["elevation"] = base64.b64encode(elev.tobytes()).decode("ascii")
     if rivers_path.exists():
-        rivers = np.asarray(Image.open(rivers_path).convert("L"), dtype=np.uint8) > 0
-        if rivers.shape != (height, width) or width % 8:
-            raise MapError(f"riverlines.png must be {width}x{height} (width a multiple of 8)")
-        packed = np.packbits(rivers, axis=1, bitorder="little")
-        out["rivers"] = base64.b64encode(packed.tobytes()).decode("ascii")
+        r_img = Image.open(rivers_path)
+        if r_img.mode == "1":
+            rivers = np.asarray(r_img.convert("L"), dtype=np.uint8) > 0
+            if rivers.shape != (height, width) or width % 8:
+                raise MapError(f"riverlines.png must be {width}x{height} (width a multiple of 8)")
+            packed = np.packbits(rivers, axis=1, bitorder="little")
+            out["riverBits"] = 1
+            out["rivers"] = base64.b64encode(packed.tobytes()).decode("ascii")
+        else:
+            raw_r = np.asarray(r_img.convert("L"), dtype=np.uint8)
+            if raw_r.shape != (height, width) or width % 4:
+                raise MapError(f"riverlines.png must be {width}x{height} (width a multiple of 4)")
+            # 0 = none, 1 = tributary (1..191), 2 = major river (>= 192).
+            tiers = np.zeros_like(raw_r, dtype=np.uint8)
+            tiers[(raw_r > 0) & (raw_r < 192)] = 1
+            tiers[raw_r >= 192] = 2
+            # Pack 4 pixels (2 bits each) per byte, LSB-first.
+            t4 = tiers.reshape(height, width // 4, 4)
+            packed2 = t4[:, :, 0] | (t4[:, :, 1] << 2) | (t4[:, :, 2] << 4) | (t4[:, :, 3] << 6)
+            out["riverBits"] = 2
+            out["rivers"] = base64.b64encode(packed2.tobytes()).decode("ascii")
     fields = "".join(f"\t{k} = {json.dumps(v)},\n" for k, v in out.items())
     return (
         HEADER.format(src=src.as_posix())
-        + "-- shade: one byte per relief pixel, row by row (128 = flat). rivers: one bit per map pixel,\n"
-        + "-- row by row, least significant bit first.\n--!nocheck\n\nreturn {\n"
+        + "-- shade: one byte per relief pixel (128 = flat). palette+basemap: 256-color full-res landcover.\n"
+        + "-- elevation: one byte per relief pixel (0=deep sea, 32=shore, 36=plains, 37..255=mountains).\n"
+        + "-- rivers: 2 bits per map pixel (0=none, 1=tributary, 2=major), LSB-first.\n--!nocheck\n\nreturn {\n"
         + fields
         + "}\n"
     )

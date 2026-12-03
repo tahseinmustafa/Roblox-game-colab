@@ -41,9 +41,17 @@ NE_FILES = [
     "ne_10m_geography_regions_polys",
     "ne_10m_geography_marine_polys",
     "ne_10m_populated_places_simple",
-    "ne_50m_lakes",
-    "ne_50m_rivers_lake_centerlines",
+    "ne_10m_lakes",
+    "ne_10m_rivers_lake_centerlines",
 ]
+
+# Minimum lake area in map pixels (keeps Geneva, Constance, Balaton, Ladoga, Onega).
+MIN_LAKE_PIXELS = 12
+# Domain-warped Voronoi parameters (organic HOI4-style provinces instead of straight honeycombs).
+WARP_AMP_EUROPE = 5.5
+WARP_AMP_WORLD = 9.0
+WARP_WAVELENGTH_1 = 28.0
+WARP_WAVELENGTH_2 = 12.0
 
 # Map frame: Miller cylindrical projection, longitudes shifted so Chukotka stays whole.
 WIDTH = 4096
@@ -332,18 +340,151 @@ def poisson_seeds(mask: np.ndarray, spacing_fn, rng: np.random.Generator, step: 
     return seeds
 
 
-def voronoi(mask_ids: np.ndarray, group: np.ndarray, seeds_by_group: dict[int, list[tuple[int, int]]],
-            first_id: int) -> tuple[np.ndarray, int]:
-    """Label each pixel with the nearest seed of its own group. Returns labels and next id."""
+def _value_noise_2d(width: int, height: int, wavelength: float, rng: np.random.Generator) -> np.ndarray:
+    """Deterministic smooth 2D value noise in [-1, 1] via bicubic-like bilinear interpolation."""
+    gw = int(math.ceil(width / wavelength)) + 3
+    gh = int(math.ceil(height / wavelength)) + 3
+    grid = rng.uniform(-1.0, 1.0, size=(gh, gw)).astype(np.float32)
+    xs = np.arange(width, dtype=np.float32) / float(wavelength)
+    ys = np.arange(height, dtype=np.float32) / float(wavelength)
+    x0 = np.floor(xs).astype(np.int32)
+    y0 = np.floor(ys).astype(np.int32)
+    fx = xs - x0
+    fy = ys - y0
+    # Smoothstep (3t^2 - 2t^3) for organic curves without grid creases.
+    ux = fx * fx * (3.0 - 2.0 * fx)
+    uy = fy * fy * (3.0 - 2.0 * fy)
+    g00 = grid[y0[:, None], x0[None, :]]
+    g10 = grid[y0[:, None], (x0 + 1)[None, :]]
+    g01 = grid[(y0 + 1)[:, None], x0[None, :]]
+    g11 = grid[(y0 + 1)[:, None], (x0 + 1)[None, :]]
+    top = g00 + (g10 - g00) * ux[None, :]
+    bot = g01 + (g11 - g01) * ux[None, :]
+    return top + (bot - top) * uy[:, None]
+
+
+def build_domain_warp(width: int, height: int, seed: int = SEED) -> tuple[np.ndarray, np.ndarray]:
+    """2-octave deterministic coordinate warp (dx, dy) in map pixels.
+    Amplitude is 5.5 px in Europe and 9.0 px elsewhere; wavelengths 28 px and 12 px."""
+    rng = np.random.default_rng(seed)
+    dx = (
+        0.7 * _value_noise_2d(width, height, WARP_WAVELENGTH_1, rng)
+        + 0.3 * _value_noise_2d(width, height, WARP_WAVELENGTH_2, rng)
+    )
+    dy = (
+        0.7 * _value_noise_2d(width, height, WARP_WAVELENGTH_1, rng)
+        + 0.3 * _value_noise_2d(width, height, WARP_WAVELENGTH_2, rng)
+    )
+    # Europe mask for gentler amplitude where provinces are denser.
+    xs = np.arange(width, dtype=np.float32)
+    ys = np.arange(height, dtype=np.float32)
+    lon = xs / width * 360.0 + LON_WEST
+    lon = np.where(lon >= 180.0, lon - 360.0, lon)
+    m = Y_TOP - ys / height * (Y_TOP - Y_BOTTOM)
+    lat = np.degrees((np.arctan(np.exp(m / 1.25)) - np.pi / 4.0) / 0.4)
+    in_eu = ((lon >= -12.0) & (lon <= 45.0))[None, :] & ((lat >= 34.0) & (lat <= 72.0))[:, None]
+    amp = np.where(in_eu, WARP_AMP_EUROPE, WARP_AMP_WORLD).astype(np.float32)
+    # Smooth the Europe transition slightly so there is no step seam.
+    amp = ndimage.gaussian_filter(amp, sigma=8.0)
+    return dx * amp, dy * amp
+
+
+def rasterize_river_mask(rivers: list[dict], max_rank: int, line_width: int = 2) -> np.ndarray:
+    """Rasterize Natural Earth river centerlines up to max_rank into a boolean mask."""
+    img = Image.new("L", (WIDTH, HEIGHT), 0)
+    rd = ImageDraw.Draw(img)
+    for f in rivers:
+        rank = f["properties"].get("scalerank")
+        if rank is None:
+            rank = 9
+        if rank > max_rank:
+            continue
+        fcla = (f["properties"].get("featurecla") or "").lower()
+        if "river" not in fcla:
+            continue
+        geom = f["geometry"]
+        if geom is None:
+            continue
+        lines = [geom["coordinates"]] if geom["type"] == "LineString" else geom["coordinates"]
+        for line in lines:
+            pts = [project(lon, lat) for lon, lat in line]
+            for a, b in zip(pts, pts[1:]):
+                if abs(a[0] - b[0]) < WIDTH / 2:
+                    rd.line([a, b], fill=1, width=line_width)
+    return np.asarray(img, dtype=bool)
+
+
+def voronoi(
+    mask_ids: np.ndarray,
+    group: np.ndarray,
+    seeds_by_group: dict[int, list[tuple[int, int]]],
+    first_id: int,
+    warp: tuple[np.ndarray, np.ndarray] | None = None,
+    river_barrier: np.ndarray | None = None,
+) -> tuple[np.ndarray, int]:
+    """Label each pixel with the nearest seed of its own group using domain-warped coordinates,
+    biasing borders to snap onto major rivers when seeds straddle a river."""
     labels = np.zeros(group.shape, dtype=np.int32)
     next_id = first_id
+    wx_field, wy_field = warp if warp is not None else (None, None)
+    structure = ndimage.generate_binary_structure(2, 1)
+
     for g, seeds in seeds_by_group.items():
         if not seeds:
             continue
-        ys, xs = np.nonzero(group == g)
-        tree = cKDTree(np.array(seeds, dtype=np.float64))
-        _, nearest = tree.query(np.column_stack([xs, ys]).astype(np.float64))
+        gmask = group == g
+        ys, xs = np.nonzero(gmask)
+        if len(xs) == 0:
+            continue
+        seed_arr = np.array(seeds, dtype=np.float64)
+        if wx_field is not None and wy_field is not None:
+            qx = xs.astype(np.float64) + wx_field[ys, xs]
+            qy = ys.astype(np.float64) + wy_field[ys, xs]
+        else:
+            qx = xs.astype(np.float64)
+            qy = ys.astype(np.float64)
+
+        full_tree = cKDTree(seed_arr)
+        _, nearest = full_tree.query(np.column_stack([qx, qy]))
         labels[ys, xs] = nearest + next_id
+
+        # Snap borders onto major rivers where adjacent seeds straddle a river barrier.
+        if river_barrier is not None and len(seeds) > 1:
+            ys_min, ys_max = int(ys.min()), int(ys.max()) + 1
+            xs_min, xs_max = int(xs.min()), int(xs.max()) + 1
+            sub_g = gmask[ys_min:ys_max, xs_min:xs_max]
+            sub_r = river_barrier[ys_min:ys_max, xs_min:xs_max]
+            if (sub_g & sub_r).any():
+                comp, ncomp = ndimage.label(sub_g & ~sub_r, structure=structure)
+                if ncomp > 1:
+                    seeds_in_comp: dict[int, list[int]] = {}
+                    for si, (sx, sy) in enumerate(seeds):
+                        ry, rx = sy - ys_min, sx - xs_min
+                        if 0 <= ry < comp.shape[0] and 0 <= rx < comp.shape[1]:
+                            c = int(comp[ry, rx])
+                            if c > 0:
+                                seeds_in_comp.setdefault(c, []).append(si)
+                    comp_objs = ndimage.find_objects(comp)
+                    for c, s_indices in seeds_in_comp.items():
+                        if len(s_indices) == len(seeds):
+                            continue
+                        csl = comp_objs[c - 1]
+                        if csl is None:
+                            continue
+                        sub_cy, sub_cx = np.nonzero(comp[csl] == c)
+                        gy = sub_cy + csl[0].start + ys_min
+                        gx = sub_cx + csl[1].start + xs_min
+                        if wx_field is not None and wy_field is not None:
+                            cqx = gx.astype(np.float64) + wx_field[gy, gx]
+                            cqy = gy.astype(np.float64) + wy_field[gy, gx]
+                        else:
+                            cqx = gx.astype(np.float64)
+                            cqy = gy.astype(np.float64)
+                        sub_tree = cKDTree(seed_arr[s_indices])
+                        _, sub_near = sub_tree.query(np.column_stack([cqx, cqy]))
+                        mapped = np.array(s_indices, dtype=np.int32)[sub_near]
+                        labels[gy, gx] = mapped + next_id
+
         next_id += len(seeds)
     return labels, next_id
 
@@ -359,10 +500,17 @@ def fix_fragments(labels: np.ndarray, group: np.ndarray, next_id: int) -> tuple[
         labels[comp == c] = next_id
         next_id += 1
     objects = ndimage.find_objects(labels)
+    h_img, w_img = labels.shape
     for lab, sl in enumerate(objects, start=1):
         if sl is None:
             continue
-        sub = labels[sl] == lab
+        psl = (
+            slice(max(sl[0].start - 1, 0), min(sl[0].stop + 1, h_img)),
+            slice(max(sl[1].start - 1, 0), min(sl[1].stop + 1, w_img)),
+        )
+        sub_labels = labels[psl]
+        sub_group = group[psl]
+        sub = sub_labels == lab
         comp, n = ndimage.label(sub, structure=structure)
         if n <= 1:
             continue
@@ -371,22 +519,21 @@ def fix_fragments(labels: np.ndarray, group: np.ndarray, next_id: int) -> tuple[
         for c in range(1, n + 1):
             if c == keep:
                 continue
-            piece = np.zeros(labels.shape, dtype=bool)
-            piece[sl] = comp == c
+            piece = comp == c
             size = int(sizes[c - 1])
             ring = ndimage.binary_dilation(piece, structure=structure) & ~piece
-            neighbor_labels = labels[ring]
-            neighbor_groups = group[ring]
-            g = int(group[piece][0])
+            neighbor_labels = sub_labels[ring]
+            neighbor_groups = sub_group[ring]
+            g = int(sub_group[piece][0])
             same = neighbor_labels[(neighbor_groups == g) & (neighbor_labels > 0) & (neighbor_labels != lab)]
             if size < MIN_PROVINCE_PIXELS and len(same) > 0:
                 values, counts = np.unique(same, return_counts=True)
-                labels[piece] = int(values[np.argmax(counts)])
+                sub_labels[piece] = int(values[np.argmax(counts)])
             elif size >= 6:
-                labels[piece] = next_id
+                sub_labels[piece] = next_id
                 next_id += 1
             else:
-                labels[piece] = 0
+                sub_labels[piece] = 0
     return labels, next_id
 
 
@@ -440,8 +587,8 @@ def main():
     regions = load(args.cache, "ne_10m_geography_regions_polys")
     marine = load(args.cache, "ne_10m_geography_marine_polys")
     places = load(args.cache, "ne_10m_populated_places_simple")
-    lakes = load(args.cache, "ne_50m_lakes")
-    rivers = load(args.cache, "ne_50m_rivers_lake_centerlines")
+    lakes = load(args.cache, "ne_10m_lakes")
+    rivers = load(args.cache, "ne_10m_rivers_lake_centerlines")
 
     # Nation tags.
     tags: list[str] = []
@@ -472,16 +619,28 @@ def main():
     for i, f in enumerate(admin1):
         f["_i"] = i + 1
     admin_index = rasterize(admin1, lambda f: f["_i"], order_key=area)
-    lake_mask = rasterize([f for f in lakes if (f["properties"].get("scalerank") or 9) <= 2], lambda f: 1) > 0
+    raw_lakes = rasterize(lakes, lambda f: 1) > 0
+    lake_comp, n_lakes = ndimage.label(raw_lakes)
+    if n_lakes > 0:
+        lake_sizes = np.bincount(lake_comp.ravel())
+        keep_lake = lake_sizes >= MIN_LAKE_PIXELS
+        keep_lake[0] = False
+        lake_mask = keep_lake[lake_comp]
+    else:
+        lake_mask = raw_lakes
     land_nation[lake_mask] = 0
     admin_index[lake_mask] = 0
     land = land_nation > 0
+
+    print("building domain warp and river barriers")
+    warp = build_domain_warp(WIDTH, HEIGHT, SEED)
+    river_barrier = rasterize_river_mask(rivers, max_rank=4, line_width=2)
 
     print("seeding land provinces")
     seeds_by_nation: dict[int, list[tuple[int, int]]] = {}
     for n in range(1, len(tags) + 1):
         seeds_by_nation[n] = poisson_seeds(land_nation == n, lambda lo, la: spacing_at(lo, la, False), rng)
-    labels, next_id = voronoi(None, land_nation, seeds_by_nation, 1)
+    labels, next_id = voronoi(None, land_nation, seeds_by_nation, 1, warp=warp, river_barrier=river_barrier)
     labels, next_id = fix_fragments(labels, land_nation, next_id)
     land_count = next_id - 1
 
@@ -669,20 +828,8 @@ def main():
         if r[4] == "land" and r[0] in coastal:
             r[13] = 1
 
-    # Rivers: province pairs whose border a major river follows.
-    river_img = Image.new("L", (WIDTH, HEIGHT), 0)
-    rd = ImageDraw.Draw(river_img)
-    for f in rivers:
-        if (f["properties"].get("scalerank") or 9) > 4 or f["properties"].get("featurecla") != "River":
-            continue
-        geom = f["geometry"]
-        lines = [geom["coordinates"]] if geom["type"] == "LineString" else geom["coordinates"]
-        for line in lines:
-            pts = [project(lon, lat) for lon, lat in line]
-            for a, b in zip(pts, pts[1:]):
-                if abs(a[0] - b[0]) < WIDTH / 2:
-                    rd.line([a, b], fill=1, width=3)
-    river = np.array(river_img) > 0
+    # Rivers: province pairs whose border a major river follows (10m centerlines, scalerank <= 6).
+    river = rasterize_river_mask(rivers, max_rank=6, line_width=3)
     river_pairs: dict[tuple[int, int], int] = {}
     for dy, dx in ((0, 1), (1, 0)):
         a = labels[: HEIGHT - dy, : WIDTH - dx]

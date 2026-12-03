@@ -49,7 +49,8 @@ end
 function GroundView.new(
 	mapCamera: MapCamera.MapCamera,
 	counters: UnitCounters.UnitCounters,
-	models: UnitModels.UnitModels
+	models: UnitModels.UnitModels,
+	groundY: ((number, number) -> number)?
 ): GroundView
 	local player = Players.LocalPlayer
 	local remotes = Remotes.get()
@@ -96,8 +97,9 @@ function GroundView.new(
 		-- Walking gives no advantage (Avatars.luau), so the avatar may simply move there.
 		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local focus = mapCamera.focus
+		local elevY = if groundY then groundY(focus.X, focus.Y) else 0
 		if root and (Vector2.new(root.Position.X, root.Position.Z) - focus).Magnitude > cfg.MaxZoom * 2 then
-			character:PivotTo(CFrame.new(focus.X, 4, focus.Y))
+			character:PivotTo(CFrame.new(focus.X, math.max(0, elevY) + 4, focus.Y))
 		end
 		mapCamera:setEnabled(false)
 		player.CameraMinZoomDistance = cfg.MinZoom

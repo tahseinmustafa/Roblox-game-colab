@@ -19,8 +19,10 @@ local BattleMarkers = require(script.MapView.BattleMarkers)
 local FocusPanel = require(script.FocusPanel)
 local GroundView = require(script.GroundView)
 local InfoPanel = require(script.InfoPanel)
+local KitRegistry = require(script.MapView.KitRegistry)
 local MapCamera = require(script.MapCamera)
 local MapContext = require(script.MapView.MapContext)
+local MapLabels = require(script.MapView.MapLabels)
 local PerfOverlay = require(script.PerfOverlay)
 local PlanClient = require(script.PlanClient)
 local ProvinceClient = require(script.ProvinceClient)
@@ -44,11 +46,16 @@ local plans = PlanClient.start()
 local state = ProvinceClient.start(index.startOwners)
 local remotes = Remotes.get()
 
--- Flat, even light so map colors read as printed.
-Lighting.GlobalShadows = false
-Lighting.ClockTime = 12
-Lighting.Ambient = Color3.fromRGB(180, 180, 180)
-Lighting.OutdoorAmbient = Color3.fromRGB(180, 180, 180)
+-- Matte War-Room Lighting (fixes Playtest #32 H19 sun glare while giving 3D relief crisp shadows).
+local lightCfg = Config.Map.Lighting
+Lighting.GlobalShadows = Config.Map.Relief3D
+Lighting.EnvironmentSpecularScale = lightCfg.EnvironmentSpecularScale
+Lighting.EnvironmentDiffuseScale = lightCfg.EnvironmentDiffuseScale
+Lighting.ClockTime = lightCfg.ClockTime
+Lighting.Brightness = lightCfg.Brightness
+Lighting.Ambient = Color3.fromRGB(lightCfg.Ambient[1], lightCfg.Ambient[2], lightCfg.Ambient[3])
+Lighting.OutdoorAmbient =
+	Color3.fromRGB(lightCfg.OutdoorAmbient[1], lightCfg.OutdoorAmbient[2], lightCfg.OutdoorAmbient[3])
 -- No distance haze or fog: the strategic camera sits thousands of studs above the world map,
 -- where the default place's Atmosphere turns the whole map grey (playtest #32, H4).
 Lighting.FogEnd = 1e6
@@ -227,9 +234,13 @@ end
 camera.tapped:connect(onMapTap)
 
 -- Ground view: walk on the map and see units as miniatures (docs/design/19-ground-view.md).
+KitRegistry.preload()
 local models = UnitModels.new(ctx, counters, eraPack.templates)
 local props = MapProps.new(ctx)
-local ground = GroundView.new(camera, counters, models)
+local _mapLabels = MapLabels.new(ctx, gui.Parent :: Instance)
+local ground = GroundView.new(camera, counters, models, function(wx: number, wz: number): number
+	return ctx:groundY(wx, wz)
+end)
 ground.tapped:connect(onMapTap)
 
 -- Battles: squads fight it out close up (tactical zoom below the flat map, or walking); crossed
@@ -250,6 +261,7 @@ local function updateBattleViews()
 	models:setZoomVisible(ground.mode == "map" and tactical and not flatDrawn)
 	battleMarkers:setVisible(not squads)
 	counters:setClustering(not (ground.mode == "ground" or tactical))
+	counters:setLift(if squads then Config.Ground.CounterLift else 0)
 	outline:setGround(ground.mode == "ground")
 	outline:setFlat(flatDrawn)
 	props:setActive(not flatDrawn)

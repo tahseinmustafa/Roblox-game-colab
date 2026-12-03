@@ -32,6 +32,8 @@ Working name: **Roblox Game** (final name is an open question, see [01](01-overv
 | 16 | [Flavor trees for majors](16-focus-trees-majors.md) | Germany, UK, France, Italy; outlines for USSR, US, Japan |
 | 17 | [Research tree](17-research-tree.md) | Shared tech tree, 5 branches, year gates |
 | 18 | [AI nations](18-ai.md) | AI plays every unpicked nation; behaviors, build order |
+| 19 | [Ground view](19-ground-view.md) | Walking on the map, avatar scale, tactical miniatures |
+| 20 | [HOI4 map & 3D models overhaul](20-hoi4-map-and-models.md) | Inner border glow, bathymetry, supersampled tiles, province slots, Blender WW2 mesh kit |
 | - | [Growth, competitors and monetization research](growth.md) | Competitors, discovery, launch plan, verified subscription terms (PR #18) |
 
 All numbers in these docs are starting guesses for playtesting, not tuned values.

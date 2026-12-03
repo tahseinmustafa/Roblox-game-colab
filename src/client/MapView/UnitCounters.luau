@@ -14,6 +14,7 @@ local Signal = require(Shared.Signal)
 local UnitCodec = require(Shared.Net.UnitCodec)
 local CounterStyles = require(script.Parent.CounterStyles)
 local MapContext = require(script.Parent.MapContext)
+local ProvinceLayout = require(script.Parent.ProvinceLayout)
 local UnitClient = require(script.Parent.Parent.UnitClient)
 local MapStyle = require(Shared.Map.MapStyle)
 
@@ -184,9 +185,19 @@ function UnitCounters.new(
 		-- (playtest #32: Germany's grey counters looked blue on grey-beige land).
 		nationColors[i] = MapContext.color3(MapStyle.lerp(MapStyle.TERRAIN.plains, n.color, COUNTER_TINT))
 	end
+	-- Lazy anchor lookup via ProvinceLayout (pole of inaccessibility + 3D groundY), avoiding pile-ups
+	-- on water or crescent-shaped coastlines.
 	local centers: { Vector3 } = {}
-	for id, p in index.map.provinces do
-		centers[id] = ctx:toWorld(p.center[1], p.center[2], 1)
+	local function anchorFor(id: number): Vector3
+		local cached = centers[id]
+		if cached then
+			return cached
+		end
+		local layout = ProvinceLayout.get(ctx, id)
+		local spot = if #layout.unitSlots > 0 then layout.unitSlots[1] else layout.anchor
+		local pos = Vector3.new(spot.X, ctx:groundY(spot.X, spot.Z) + 1, spot.Z)
+		centers[id] = pos
+		return pos
 	end
 
 	local self = {
@@ -208,11 +219,13 @@ function UnitCounters.new(
 	local clustering = false
 
 	local function targetPosition(u: UnitCodec.Unit): Vector3
-		local here = centers[u.location]
-		if u.nextProvince ~= 0 and centers[u.nextProvince] then
+		local here = anchorFor(u.location)
+		if u.nextProvince ~= 0 and index.map.provinces[u.nextProvince] then
 			-- Attackers wait at the border; movers slide along.
 			local share = if u.attacking then 0.3 else u.progress
-			return here:Lerp(centers[u.nextProvince], share)
+			local dest = anchorFor(u.nextProvince)
+			local lerped = here:Lerp(dest, share)
+			return Vector3.new(lerped.X, ctx:groundY(lerped.X, lerped.Z) + 1, lerped.Z)
 		end
 		return here
 	end
@@ -355,8 +368,10 @@ function UnitCounters.new(
 				end
 				local n = #g.ids
 				position /= n
-				g.world = Vector3.new(position.X, 0, position.Z)
-				g.facing = if g.nextProvince ~= 0 then centers[g.nextProvince] else nil
+				g.world = Vector3.new(position.X, ctx:groundY(position.X, position.Z), position.Z)
+				g.facing = if g.nextProvince ~= 0 and index.map.provinces[g.nextProvince]
+					then anchorFor(g.nextProvince)
+					else nil
 				g.strength = strength / n
 				g.inBattle = inBattle
 				g.battle, g.attacking = battle, attacking
