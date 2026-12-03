@@ -74,22 +74,59 @@ return function(t, loader)
 			end
 		end
 		t.eq(mismatches, 0, "dirty-box update must match full build pixel-for-pixel")
+		local softMismatches = 0
+		for i = 0, w * h - 1 do
+			if buffer.readu8(field.soft, i) ~= buffer.readu8(expected.soft, i) then
+				softMismatches += 1
+			end
+		end
+		t.eq(softMismatches, 0, "smoothed field after a dirty-box update matches a full build")
 	end)
 
-	t.test("HOI4 border glow wash curve and burnt-ink lip", function()
-		local lipW, lipDark = MapStyle.borderGlowWash(0.5, false)
-		t.eq(lipW, 0.78, "border lip wash")
-		t.ok(math.abs(lipDark - 0.84) < 1e-6, "border lip 16% darken")
-
-		local nearW, nearDark = MapStyle.borderGlowWash(2.0, false)
+	t.test("HOI4 border glow: strong lip at the border easing smoothly to a see-through interior", function()
+		local th = MapStyle.getTheme("default")
+		local lipW, lipDark = MapStyle.borderGlowWash(0, false)
+		t.ok(math.abs(lipW - th.lipWash) < 1e-6, `border lip wash {lipW}`)
+		t.ok(math.abs(lipDark - (1 - th.lipDarken)) < 1e-6, "border lip darken")
 		local farW, farDark = MapStyle.borderGlowWash(10.0, false)
-		t.eq(nearDark, 1, "no lip darken past 1.8 px")
-		t.eq(farDark, 1)
-		t.ok(nearW > farW and nearW < 0.74, `falloff near={nearW} far={farW}`)
-		t.ok(math.abs(farW - 0.22) < 1e-6, "strategic interior wash = 0.22")
+		t.eq(farDark, 1, "no darkening inland")
+		t.ok(math.abs(farW - th.washInterior) < 1e-6, "interior wash")
+		-- Monotonic and without jumps: no step bigger than 0.08 per tenth of a pixel.
+		local prev = MapStyle.borderGlowWash(0, false)
+		for i = 1, 100 do
+			local w = MapStyle.borderGlowWash(i / 10, false)
+			t.ok(w <= prev + 1e-9 and prev - w < 0.08, `wash at {i / 10} px: {w} after {prev}`)
+			prev = w
+		end
+		-- Overview and close-up use the same curve in the default theme (no seam between layers).
+		t.eq(MapStyle.borderGlowWash(3, true), MapStyle.borderGlowWash(3, false))
+	end)
 
-		local closeFarW = MapStyle.borderGlowWash(10.0, true)
-		t.ok(math.abs(closeFarW - 0.06) < 1e-6, "close-up interior wash = 0.06")
+	t.test("country tint keeps the terrain's light and shade", function()
+		-- The same country over a lit and a shadowed slope stays lighter on the lit one.
+		local r1, g1, b1 = MapStyle.applyBorderGlow(150, 150, 140, 60, 90, 200, 10)
+		local r2, g2, b2 = MapStyle.applyBorderGlow(50, 50, 46, 60, 90, 200, 10)
+		t.ok(r1 + g1 + b1 > 2 * (r2 + g2 + b2), `lit {r1},{g1},{b1} vs shade {r2},{g2},{b2}`)
+		t.ok(b1 > r1, "still tinted toward the country colour")
+	end)
+
+	t.test("smoothed border field is smooth across a stair-step border", function()
+		-- Diagonal staircase border between two nations: x + y < 40.
+		local w, h = 48, 48
+		local ids = makeGrid(w, h, function(x, y)
+			return if x + y < 40 then 1 else 2
+		end)
+		local field = BorderField.build(ids, w, h, { false, false }, { 1, 2 }, nil)
+		-- Along the stair the raw distance flips between 0 and 1 px; the soft field varies little.
+		local lo, hi = math.huge, -math.huge
+		for step = 0, 40 do
+			local u = 4 + step * 0.5
+			local v = 40 - u -- exactly on the diagonal border
+			local d = BorderField.softPxAt(field, u, v)
+			lo, hi = math.min(lo, d), math.max(hi, d)
+		end
+		t.ok(hi - lo < 0.35, `soft distance along the border varies {lo}..{hi}`)
+		t.ok(BorderField.softPxAt(field, 10, 10) > 5, "far from the border")
 	end)
 
 	t.test("occupation diagonal stripes repeat every 8 px with 45% peak alpha", function()

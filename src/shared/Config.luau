@@ -43,14 +43,29 @@ Config.Map = {
 	Relief3D = true, -- 32x32 EditableMesh 3D topographic terrain on detail tiles below FlatAbove
 	MaxReliefHeight = 20, -- peak Alpine/Himalayan elevation in studs
 	DefaultTheme = "default", -- "default" | "parchment_brass" | "night_ops"
-	-- Matte war-room lighting (fixes Playtest #32 H19 sun glare while giving 3D relief crisp shadows).
+	-- Matte war-room lighting. The map images already carry their own hillshade, so ambient light is
+	-- kept low enough that the 3D map is not washed out (user, 2026-12-03: "pale, pastel"), and the
+	-- sun comes from the north-west like the baked shading: a southern-hemisphere latitude puts the
+	-- Roblox sun in the north (-Z, north on our map), and the afternoon puts it in the west.
 	Lighting = {
 		EnvironmentSpecularScale = 0,
-		EnvironmentDiffuseScale = 0.35,
-		ClockTime = 14.5,
-		Brightness = 1.45,
-		Ambient = { 168, 165, 160 },
-		OutdoorAmbient = { 172, 168, 162 },
+		EnvironmentDiffuseScale = 0.25,
+		ClockTime = 15.5,
+		GeographicLatitude = -35,
+		Brightness = 1.9,
+		Ambient = { 112, 110, 108 },
+		OutdoorAmbient = { 118, 116, 112 },
+		ShadowSoftness = 0.35,
+		-- Distance haze for the tilted 3D view only (the flat strategic map is screen GUI, which
+		-- Atmosphere does not touch; round 4 turned the whole map grey when the 3D map was seen
+		-- from thousands of studs up).
+		AtmosphereDensity = 0.32,
+		AtmosphereHaze = 1.4,
+		AtmosphereColor = { 172, 182, 196 },
+		AtmosphereDecay = { 92, 108, 128 },
+		-- Gentle grade: a touch more contrast, slightly less saturation, like HoI4's gritty map.
+		Contrast = 0.1,
+		Saturation = -0.06,
 	},
 }
 

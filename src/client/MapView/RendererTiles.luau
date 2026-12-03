@@ -35,7 +35,7 @@ local OVERVIEW_SCALE = 2 -- map pixels per overview image pixel
 local MAX_PART_STUDS = 2048
 local MAX_IMAGE = 1024
 local MAX_DETAIL_IMAGE = 512 -- 512x512 detail tiles (1 MB each, 1.0 stud/px at SUB=4)
-local MAX_DETAIL_TILES = 9
+local MAX_DETAIL_TILES = 12 -- 4x3 around the view centre: covers the tilted view's near edge too
 local DETAIL_BELOW = 240 -- pre-warm detail tiles below 960 studs so they are crisp before FlatAbove (260)
 local STEP_SECONDS = 0.05
 local FADE_SECONDS = 0.25
@@ -48,8 +48,11 @@ local OVERVIEW_STAGGER = 0.2
 local RELIEF_GRID = 32 -- 32x32 quad grid per 124-px tile (~15.5 studs/vert -> super smooth 3D hills!)
 local PAINT_SLICES = 2 -- 256 rows/frame across 2 Heartbeat frames (~2 ms/frame)
 
-local ALPHA = { sea = 0.30, province = 0.48, coast = 0.78, nation = 0.85 }
-local OVERVIEW_ALPHA = { sea = 0.18, province = 0.24, coast = 0.58, nation = 0.76 }
+local ALPHA = { sea = 0.16, province = 0.22, coast = 0.7, nation = 0.82 }
+local OVERVIEW_ALPHA = { sea = 0.12, province = 0.2, coast = 0.6, nation = 0.8 }
+-- Border/coast ink: full strength below INK_IN map pixels of smoothed distance, none past INK_OUT.
+local INK_IN, INK_OUT = 0.3, 0.85
+local NEIGHBORS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local RELIEF_STRENGTH = 0.45 -- subtle extra shade on top of baked basemap (full 0.9 if no basemap)
 local RIVER_ALPHA_TRIB = 0.62
 local RIVER_ALPHA_MAJOR = 0.88
@@ -96,8 +99,6 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 	local maxReliefH = Config.Map.MaxReliefHeight or MapRelief.MAX_RELIEF_HEIGHT
 
 	local isSea = table.create(count, false)
-	local isPlainsFarm = table.create(count, false)
-	local isMountain = table.create(count, false)
 	local urbanCX = table.create(count, -1)
 	local urbanCY = table.create(count, -1)
 	local urbanRadSq = table.create(count, 0)
@@ -114,11 +115,6 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		else
 			local tc = MapStyle.TERRAIN[p.terrain] or MapStyle.TERRAIN.plains
 			baseR[id], baseG[id], baseB[id] = tc[1], tc[2], tc[3]
-			if p.terrain == "plains" and p.infrastructure >= 2 then
-				isPlainsFarm[id] = true
-			elseif p.terrain == "mountain" then
-				isMountain[id] = true
-			end
 			if p.victoryPoints > 0 or p.terrain == "urban" then
 				urbanCX[id] = p.center[1]
 				urbanCY[id] = p.center[2]
@@ -141,13 +137,11 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 
 	-- Dynamic HOI4 national border & coastline distance field.
 	local borderField = BorderField.build(ids, width, height, isSea, owners, controllers)
-	local distBuf = borderField.dist
+	-- Smoothed copy: borders, coasts and the country glow are drawn from its iso-lines, which are
+	-- curves instead of the 4-stud pixel stairs of the raw field (user feedback 2026-12-03).
+	local softBuf = borderField.soft
 	local bmBuf = if relief then relief.basemap else nil
 	local palBuf = if relief then relief.palette else nil
-	local elevBuf = if relief then relief.elevation else nil
-	local reliefScale = if relief then relief.scale else 2
-	local reliefW = if relief then relief.width else 1
-	local reliefH = if relief then relief.height else 1
 
 	local linksData = MapLinks.get(ctx)
 	local allLinks = linksData.links
@@ -329,7 +323,7 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 					local x = math.clamp(tile.x0 + i * s + half, 0, width - 1)
 					local id = idAt(x, y)
 					local r, g, b = sampleBaseRgb(id, x, y)
-					local distPx = buffer.readu8(distBuf, y * width + x) / BorderField.SCALE
+					local distPx = buffer.readu8(softBuf, y * width + x) / BorderField.SCALE
 					r, g, b = shadePolitical(id, r, g, b, distPx, x, y, false)
 
 					local light = 1 + MapStyle.grain(x // 2, y // 2) * grainAmt
@@ -365,21 +359,31 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						b += (rb - b) * ra
 					end
 
+					local ink = 1 - MapStyle.smoothstep(INK_IN, INK_OUT, distPx)
 					local code = 0
-					if x + s < width then
-						code = math.max(code, borderCode(id, idAt(x + s, y), true))
-					end
-					if y + s < height then
-						code = math.max(code, borderCode(id, idAt(x, y + s), true))
-					end
-					if x - s >= 0 then
-						code = math.max(code, borderCode(id, idAt(x - s, y), false))
-					end
-					if y - s >= 0 then
-						code = math.max(code, borderCode(id, idAt(x, y - s), false))
+					if ink > 0 then
+						local s0 = isSea[id]
+						local coast = false
+						for _, n in NEIGHBORS do
+							local nx = math.clamp(x + n[1] * s, 0, width - 1)
+							local ny = math.clamp(y + n[2] * s, 0, height - 1)
+							if isSea[idAt(nx, ny)] ~= s0 then
+								coast = true
+								break
+							end
+						end
+						code = if coast then 3 else 4
+					else
+						if x + s < width then
+							code = math.max(code, borderCode(id, idAt(x + s, y), true))
+						end
+						if y + s < height then
+							code = math.max(code, borderCode(id, idAt(x, y + s), true))
+						end
+						ink = 1
 					end
 					if code > 0 then
-						local a = alphas[code]
+						local a = alphas[code] * ink
 						r += (borderR[code] - r) * a
 						g += (borderG[code] - g) * a
 						b += (borderB[code] - b) * a
@@ -429,10 +433,10 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 					local sea = isSea[id]
 
 					-- Bilinearly interpolated border distance for smooth sub-pixel inner-border glow.
-					local d00 = buffer.readu8(distBuf, row0 + fx0)
-					local d10 = buffer.readu8(distBuf, row0 + fx1)
-					local d01 = buffer.readu8(distBuf, row1 + fx0)
-					local d11 = buffer.readu8(distBuf, row1 + fx1)
+					local d00 = buffer.readu8(softBuf, row0 + fx0)
+					local d10 = buffer.readu8(softBuf, row0 + fx1)
+					local d01 = buffer.readu8(softBuf, row1 + fx0)
+					local d11 = buffer.readu8(softBuf, row1 + fx1)
 					local distPx = (d00 * w00 + d10 * w10 + d01 * w01 + d11 * w11) / BorderField.SCALE
 
 					local r, g, b
@@ -462,82 +466,27 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						b = b00 * w00 + b10 * w10 + b01 * w01 + b11 * w11
 					end
 
-					-- Close-up procedural micro-textures at 1.0 stud/px.
+					-- Close-up touches. The basemap already carries terrain, relief, rock and snow; the
+					-- old farmland parcels and street grids read as a checker pattern (user, 2026-12-03).
 					if sea then
-						if distPx <= 5.5 then
-							local shoal = math.clamp(1 - distPx / 5.5, 0, 1) * 0.22
-							r += (86 - r) * shoal
-							g += (118 - g) * shoal
-							b += (132 - b) * shoal
-							local ring1 = math.abs(distPx - 2.0)
-							local ring2 = math.abs(distPx - 4.8)
-							if ring1 < 0.22 or ring2 < 0.20 then
-								local ra = if ring1 < 0.22 then 0.24 else 0.16
-								r += (132 - r) * ra
-								g += (156 - g) * ra
-								b += (168 - b) * ra
-							end
+						if distPx <= 4 then
+							local shoal = (1 - distPx / 4) * 0.18
+							r += (52 - r) * shoal
+							g += (78 - g) * shoal
+							b += (100 - b) * shoal
 						end
 					else
-						-- 1. Plains farmland patchwork (rotated field parcels, crisp hedgerows at 1 stud/px).
-						if isPlainsFarm[id] then
-							local rx = mapU * 0.866 + mapV * 0.5
-							local ry = -mapU * 0.5 + mapV * 0.866
-							local pxCell = math.floor(rx / 3.2)
-							local pyCell = math.floor(ry / 2.0)
-							local fg = MapStyle.grain(pxCell, pyCell)
-							local mod = 1 + fg * 0.045
-							r = r * mod + (if fg > 0 then 3 else -2)
-							g = g * mod + (if fg > 0 then 2 else 1)
-							b = b * mod - 1
-							local edgeX = rx / 3.2 - pxCell
-							local edgeY = ry / 2.0 - pyCell
-							if edgeX < 0.06 or edgeY < 0.07 then
-								r *= 0.91
-								g *= 0.94
-								b *= 0.89
-							end
-						end
-
-						-- 2. Urban street sprawl under VP / urban towns.
+						-- Towns: a slightly darker, greyer patch under the 3D buildings.
 						local uRadSq = urbanRadSq[id]
 						if uRadSq > 0 then
 							local dxU = mapU - urbanCX[id]
 							local dyU = mapV - urbanCY[id]
 							local dSq = dxU * dxU + dyU * dyU
 							if dSq < uRadSq then
-								local falloff = 1 - math.sqrt(dSq / uRadSq)
-								local gx = (mapU * 2.4) % 1
-								local gy = (mapV * 2.4) % 1
-								if gx < 0.20 or gy < 0.20 then
-									local sa = 0.44 * falloff
-									r += (58 - r) * sa
-									g += (54 - g) * sa
-									b += (52 - b) * sa
-								elseif MapStyle.grain(math.floor(mapU * 4), math.floor(mapV * 4)) > 0.74 then
-									local la = 0.36 * falloff
-									r += (232 - r) * la
-									g += (186 - g) * la
-									b += (112 - b) * la
-								end
-							end
-						end
-
-						-- 3. Alpine rock ridge contrast & snowcaps on high peaks.
-						if isMountain[id] and elevBuf then
-							local ex = math.clamp(x // reliefScale, 0, reliefW - 1)
-							local ey = math.clamp(y // reliefScale, 0, reliefH - 1)
-							local ev = buffer.readu8(elevBuf, ey * reliefW + ex)
-							if ev > 170 then
-								local snow = math.clamp((ev - 170) / 55, 0, 0.75)
-								r += (238 - r) * snow
-								g += (240 - g) * snow
-								b += (244 - b) * snow
-							elseif ev > 115 then
-								local rock = math.clamp((ev - 115) / 80, 0, 0.26)
-								r += (118 - r) * rock
-								g += (114 - g) * rock
-								b += (110 - b) * rock
+								local sa = (1 - math.sqrt(dSq / uRadSq)) * 0.35
+								r += (70 - r) * sa
+								g += (66 - g) * sa
+								b += (60 - b) * sa
 							end
 						end
 					end
@@ -577,68 +526,40 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 						end
 					end
 
-					-- Smooth 0.5-isocontour curved ink borders (razor-thin ~1.5 stud curves, zero 4-stud blocks).
-					if not allSame then
-						local landW = (if not isSea[id00] then w00 else 0)
-							+ (if not isSea[id10] then w10 else 0)
-							+ (if not isSea[id01] then w01 else 0)
-							+ (if not isSea[id11] then w11 else 0)
-						local bestCode = 0
-						local bestAA = 0
-
-						-- Coastline contour at landW == 0.5
-						if landW > 0.02 and landW < 0.98 then
-							local band = math.clamp(1 - math.abs(landW - 0.5) / 0.20, 0, 1)
-							if band > 0 then
-								bestCode = 3
-								bestAA = band * alphas[3]
-							end
-						elseif landW >= 0.98 then
-							-- National border contour at ctrlW == 0.5
-							local c0 = effCtrl(id00)
-							local sameCtrlW = w00
-								+ (if effCtrl(id10) == c0 then w10 else 0)
-								+ (if effCtrl(id01) == c0 then w01 else 0)
-								+ (if effCtrl(id11) == c0 then w11 else 0)
-							if sameCtrlW > 0.02 and sameCtrlW < 0.98 then
-								local band = math.clamp(1 - math.abs(sameCtrlW - 0.5) / 0.22, 0, 1)
-								if band > 0 then
-									bestCode = 4
-									bestAA = band * alphas[4]
-								end
-							else
-								-- Internal province border contour at provW == 0.5 (subtle thin line)
-								local sameProvW = w00
-									+ (if id10 == id00 then w10 else 0)
-									+ (if id01 == id00 then w01 else 0)
-									+ (if id11 == id00 then w11 else 0)
-								if sameProvW > 0.02 and sameProvW < 0.98 then
-									local band = math.clamp(1 - math.abs(sameProvW - 0.5) / 0.14, 0, 1)
-									if band > 0 then
-										bestCode = 2
-										bestAA = band * alphas[2]
-									end
-								end
-							end
-						else
-							-- Subtle sea zone lane contour
-							local sameSeaW = w00
-								+ (if id10 == id00 then w10 else 0)
-								+ (if id01 == id00 then w01 else 0)
-								+ (if id11 == id00 then w11 else 0)
-							if sameSeaW > 0.02 and sameSeaW < 0.98 then
-								local band = math.clamp(1 - math.abs(sameSeaW - 0.5) / 0.12, 0, 1)
-								if band > 0 then
-									bestCode = 1
-									bestAA = band * alphas[1]
-								end
-							end
+					-- Ink. National borders and coasts follow the smoothed distance field: a curved line
+					-- about two map pixels wide, anti-aliased, with no pixel stairs.
+					local ink = 1 - MapStyle.smoothstep(INK_IN, INK_OUT, distPx)
+					if ink > 0 then
+						local coast = isSea[id00] ~= isSea[id10]
+							or isSea[id00] ~= isSea[id01]
+							or isSea[id00] ~= isSea[id11]
+						if not coast then
+							local cx = math.clamp(math.floor(mapU), 1, width - 2)
+							local cy = math.clamp(math.floor(mapV), 1, height - 2)
+							local s0 = isSea[idAt(cx, cy)]
+							coast = isSea[idAt(cx - 1, cy)] ~= s0
+								or isSea[idAt(cx + 1, cy)] ~= s0
+								or isSea[idAt(cx, cy - 1)] ~= s0
+								or isSea[idAt(cx, cy + 1)] ~= s0
 						end
-
-						if bestCode > 0 and bestAA > 0 then
-							r += (borderR[bestCode] - r) * bestAA
-							g += (borderG[bestCode] - g) * bestAA
-							b += (borderB[bestCode] - b) * bestAA
+						local code = if coast then 3 else 4
+						local a = ink * alphas[code]
+						r += (borderR[code] - r) * a
+						g += (borderG[code] - g) * a
+						b += (borderB[code] - b) * a
+					elseif not allSame then
+						-- Thin, faint province and sea-zone lines from the 2x2 corner weights.
+						local sameW = w00
+							+ (if id10 == id00 then w10 else 0)
+							+ (if id01 == id00 then w01 else 0)
+							+ (if id11 == id00 then w11 else 0)
+						if sameW > 0.02 and sameW < 0.98 then
+							local code = if isSea[id00] then 1 else 2
+							local band = math.clamp(1 - math.abs(sameW - 0.5) / 0.14, 0, 1)
+							local a = band * alphas[code]
+							r += (borderR[code] - r) * a
+							g += (borderG[code] - g) * a
+							b += (borderB[code] - b) * a
 						end
 					end
 
@@ -1114,9 +1035,17 @@ function RendererTiles.new(ctx: MapContext.MapContext): RendererTypes.Renderer?
 		elapsed = 0
 		local keys = wanted()
 		local keep: { [number]: boolean } = {}
+		local loaded = 0
 		for _, key in keys do
 			keep[key] = true
+			if detail[key] then
+				loaded += 1
+			end
 		end
+		-- For testers: how many sharp tiles are wanted and how many are on screen yet (a soft band
+		-- across the view means these differ, or the band lies outside the wanted tiles).
+		root:SetAttribute("DetailWanted", #keys)
+		root:SetAttribute("DetailLoaded", loaded)
 		for key, tile in detail do
 			if not keep[key] then
 				destroyTile(tile)

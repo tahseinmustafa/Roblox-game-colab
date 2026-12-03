@@ -46,24 +46,40 @@ local plans = PlanClient.start()
 local state = ProvinceClient.start(index.startOwners)
 local remotes = Remotes.get()
 
--- Matte War-Room Lighting (fixes Playtest #32 H19 sun glare while giving 3D relief crisp shadows).
+-- Matte war-room lighting (Config.Map.Lighting): low ambient so the 3D map keeps its colours, sun
+-- from the north-west like the baked hillshade, soft shadows, haze and a light colour grade.
 local lightCfg = Config.Map.Lighting
+local function rgb(c: { number }): Color3
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
 Lighting.GlobalShadows = Config.Map.Relief3D
 Lighting.EnvironmentSpecularScale = lightCfg.EnvironmentSpecularScale
 Lighting.EnvironmentDiffuseScale = lightCfg.EnvironmentDiffuseScale
 Lighting.ClockTime = lightCfg.ClockTime
+Lighting.GeographicLatitude = lightCfg.GeographicLatitude
 Lighting.Brightness = lightCfg.Brightness
-Lighting.Ambient = Color3.fromRGB(lightCfg.Ambient[1], lightCfg.Ambient[2], lightCfg.Ambient[3])
-Lighting.OutdoorAmbient =
-	Color3.fromRGB(lightCfg.OutdoorAmbient[1], lightCfg.OutdoorAmbient[2], lightCfg.OutdoorAmbient[3])
--- No distance haze or fog: the strategic camera sits thousands of studs above the world map,
--- where the default place's Atmosphere turns the whole map grey (playtest #32, H4).
+Lighting.Ambient = rgb(lightCfg.Ambient)
+Lighting.OutdoorAmbient = rgb(lightCfg.OutdoorAmbient)
+Lighting.ShadowSoftness = lightCfg.ShadowSoftness
 Lighting.FogEnd = 1e6
-for _, effect in Lighting:GetChildren() do
-	if effect:IsA("Atmosphere") then
-		effect.Density = 0
-		effect.Haze = 0
-	end
+local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere") or Instance.new("Atmosphere")
+atmosphere.Density = lightCfg.AtmosphereDensity
+atmosphere.Offset = 0
+atmosphere.Haze = lightCfg.AtmosphereHaze
+atmosphere.Glare = 0
+atmosphere.Color = rgb(lightCfg.AtmosphereColor)
+atmosphere.Decay = rgb(lightCfg.AtmosphereDecay)
+atmosphere.Parent = Lighting
+local grade = Lighting:FindFirstChild("MapGrade") :: ColorCorrectionEffect?
+if not grade then
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Name = "MapGrade"
+	cc.Parent = Lighting
+	grade = cc
+end
+if grade then
+	grade.Contrast = lightCfg.Contrast
+	grade.Saturation = lightCfg.Saturation
 end
 
 local loadRelief = scenario.relief

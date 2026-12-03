@@ -29,6 +29,9 @@ export type Theme = {
 	falloffPower: number,
 	grainStrength: number,
 	desaturate: number,
+	-- Terrain luminance (0-255) at which the country colour is shown as-is; darker ground (shadowed
+	-- slopes, forest) darkens the tint and lighter ground lightens it, so relief shows through.
+	tintRef: number,
 }
 
 local MapStyle = {}
@@ -43,17 +46,17 @@ local TERRAIN: { [string]: Rgb } = {
 	desert = { 220, 204, 160 },
 }
 MapStyle.TERRAIN = TERRAIN
-MapStyle.SEA = { 46, 64, 80 } :: Rgb
+MapStyle.SEA = { 26, 40, 62 } :: Rgb
 MapStyle.WASH = 0.55 -- how strongly the country color covers the terrain (legacy flat fill)
 -- Close up the country color fades so the terrain, relief and rivers read (HoI4-style zoom fade).
 MapStyle.WASH_CLOSE = 0.2
 MapStyle.RIVER = { 62, 98, 132 } :: Rgb
 MapStyle.MAJOR_RIVER = { 44, 78, 114 } :: Rgb
 -- Rail lines and roads (client MapLinks), painted into the close-up map images.
-MapStyle.RAIL = { 52, 44, 40 } :: Rgb
-MapStyle.ROAD = { 120, 102, 78 } :: Rgb
-MapStyle.RAIL_ALPHA = 0.8
-MapStyle.ROAD_ALPHA = 0.55
+MapStyle.RAIL = { 46, 38, 34 } :: Rgb
+MapStyle.ROAD = { 132, 116, 92 } :: Rgb
+MapStyle.RAIL_ALPHA = 0.5
+MapStyle.ROAD_ALPHA = 0.28
 MapStyle.DESATURATE = 0.15
 
 -- Diagonal occupation hatching constants (Section 1.3.3).
@@ -89,18 +92,19 @@ local THEMES: { [string]: Theme } = {
 		oceanTintWeight = 0.0,
 		riverColor = { 62, 98, 132 },
 		majorRiverColor = { 44, 78, 114 },
-		washBorder = 0.74,
-		washInterior = 0.22,
-		washCloseBorder = 0.50,
-		washCloseInterior = 0.06,
-		lipDistPx = 1.8,
-		lipWash = 0.78,
-		lipCloseWash = 0.54,
-		lipDarken = 0.16,
-		falloffDistPx = 9.0,
-		falloffPower = 2.2,
-		grainStrength = 0.035,
+		washBorder = 0.66,
+		washInterior = 0.34,
+		washCloseBorder = 0.66,
+		washCloseInterior = 0.34,
+		lipDistPx = 1.3,
+		lipWash = 0.82,
+		lipCloseWash = 0.82,
+		lipDarken = 0.10,
+		falloffDistPx = 6.0,
+		falloffPower = 1.6,
+		grainStrength = 0.02,
 		desaturate = 0.15,
+		tintRef = 105,
 	},
 	parchment_brass = {
 		id = "parchment_brass",
@@ -127,6 +131,7 @@ local THEMES: { [string]: Theme } = {
 		falloffPower = 2.2,
 		grainStrength = 0.055,
 		desaturate = 0.28,
+		tintRef = 150,
 	},
 	night_ops = {
 		id = "night_ops",
@@ -153,6 +158,7 @@ local THEMES: { [string]: Theme } = {
 		falloffPower = 2.2,
 		grainStrength = 0.025,
 		desaturate = 0.22,
+		tintRef = 95,
 	},
 }
 MapStyle.THEMES = THEMES
@@ -182,23 +188,30 @@ function MapStyle.desaturate(c: Rgb, amount: number): Rgb
 	return MapStyle.lerp(c, { grey, grey, grey }, amount)
 end
 
--- HOI4 inner-border glow curve: returns (wash, darkenMultiplier) at distance `distPx` from
--- the nearest foreign border or coastline.
+local function smoothstep(e0: number, e1: number, x: number): number
+	local t = math.clamp((x - e0) / (e1 - e0), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+MapStyle.smoothstep = smoothstep
+
+-- HOI4 inner-border glow curve: returns (wash, darkenMultiplier) at distance `distPx` from the
+-- nearest foreign border or coastline. The strong lip blends into the falloff smoothly (no hard
+-- step that would trace the 4-stud pixel grid). `closeUp` picks the close-up wash values; the
+-- default theme uses the same values for both so the overview and detail tiles match.
 function MapStyle.borderGlowWash(distPx: number, closeUp: boolean?, theme: Theme?): (number, number)
 	local th = theme or THEMES.default
-	if distPx <= th.lipDistPx then
-		local w = if closeUp then th.lipCloseWash else th.lipWash
-		return w, 1 - th.lipDarken
-	end
-	local t = math.clamp(distPx / th.falloffDistPx, 0, 1)
-	local s = (1 - t) ^ th.falloffPower
-	if closeUp then
-		return th.washCloseInterior + (th.washCloseBorder - th.washCloseInterior) * s, 1
-	end
-	return th.washInterior + (th.washBorder - th.washInterior) * s, 1
+	local wb = if closeUp then th.washCloseBorder else th.washBorder
+	local wi = if closeUp then th.washCloseInterior else th.washInterior
+	local wl = if closeUp then th.lipCloseWash else th.lipWash
+	local t = math.clamp((distPx - th.lipDistPx) / th.falloffDistPx, 0, 1)
+	local wash = wi + (wb - wi) * (1 - t) ^ th.falloffPower
+	local lip = 1 - smoothstep(th.lipDistPx - 0.6, th.lipDistPx + 0.4, distPx)
+	return wash + (wl - wash) * lip, 1 - th.lipDarken * lip
 end
 
--- Zero-allocation HOI4 political color blend for hot tile-painting loops.
+-- Zero-allocation HOI4 political color blend for hot tile-painting loops. The country colour is a
+-- see-through tint scaled by the terrain's own light (theme.tintRef), so hills, forests and snow
+-- keep their shading under it instead of turning into a flat coloured sheet.
 function MapStyle.applyBorderGlow(
 	baseR: number,
 	baseG: number,
@@ -210,11 +223,13 @@ function MapStyle.applyBorderGlow(
 	closeUp: boolean?,
 	theme: Theme?
 ): (number, number, number)
-	local wash, darken = MapStyle.borderGlowWash(distPx, closeUp, theme)
+	local th = theme or THEMES.default
+	local wash, darken = MapStyle.borderGlowWash(distPx, closeUp, th)
+	local k = math.clamp((baseR * 0.299 + baseG * 0.587 + baseB * 0.114) / th.tintRef, 0.35, 1.5)
 	local inv = 1 - wash
-	local r = (baseR * inv + ownerR * wash) * darken
-	local g = (baseG * inv + ownerG * wash) * darken
-	local b = (baseB * inv + ownerB * wash) * darken
+	local r = (baseR * inv + ownerR * k * wash) * darken
+	local g = (baseG * inv + ownerG * k * wash) * darken
+	local b = (baseB * inv + ownerB * k * wash) * darken
 	return math.clamp(math.floor(r + 0.5), 0, 255),
 		math.clamp(math.floor(g + 0.5), 0, 255),
 		math.clamp(math.floor(b + 0.5), 0, 255)
