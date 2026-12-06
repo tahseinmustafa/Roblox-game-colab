@@ -37,7 +37,7 @@ local function label(parent: Instance, text: string, size: number, color: Color3
 	l.Font = font
 	l.TextWrapped = true
 	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.Size = UDim2.new(1, 0, 0, 0)
+	l.Size = UDim2.fromScale(1, 0)
 	l.AutomaticSize = Enum.AutomaticSize.Y
 	l.Parent = parent
 	return l
@@ -87,7 +87,7 @@ function NationPicker.new(
 
 	local header = Instance.new("Frame")
 	header.BackgroundTransparency = 1
-	header.Size = UDim2.new(1, 0, 0, 0)
+	header.Size = UDim2.fromScale(1, 0)
 	header.AutomaticSize = Enum.AutomaticSize.Y
 	header.Parent = panel
 	local headerLayout = Instance.new("UIListLayout")
@@ -112,7 +112,7 @@ function NationPicker.new(
 	scroll.Name = "Nations"
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
-	scroll.Position = UDim2.new(0, 0, 0, 74)
+	scroll.Position = UDim2.fromOffset(0, 74)
 	scroll.Size = UDim2.new(1, 0, 1, -74)
 	scroll.CanvasSize = UDim2.new()
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -126,7 +126,7 @@ function NationPicker.new(
 	-- Keep the header's real height clear of the list (the subtitle wraps on narrow screens).
 	header:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		local h = header.AbsoluteSize.Y + 10
-		scroll.Position = UDim2.new(0, 0, 0, h)
+		scroll.Position = UDim2.fromOffset(0, h)
 		scroll.Size = UDim2.new(1, 0, 1, -h)
 	end)
 
