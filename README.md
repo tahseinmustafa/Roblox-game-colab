@@ -20,6 +20,8 @@ A grand strategy game for Roblox inspired by Hearts of Iron IV: a gritty map wit
 | Issues | Ideas, bugs, tasks (templates provided) |
 
 ## Testing
+**Play the test build:** open `ww2-test-build.rbxlx` in Roblox Studio and press Play ([TESTING.md](TESTING.md) section 1 says where to get it). It is a normal 1939 match: pick a nation, the AI plays the rest.
+
 **Playtesting in Studio:** follow [TESTING.md](TESTING.md) and tick the boxes in the open `needs-testing` issue ([#32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32)).
 
 ## Setup (code)

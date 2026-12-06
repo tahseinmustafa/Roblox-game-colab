@@ -39,7 +39,18 @@ jobs:
         run: lune run tests/balance.luau
 
       - name: Build place (Rojo)
-        run: rojo build default.project.json -o build.rbxl
+        run: |
+          rojo build default.project.json -o build.rbxl
+          rojo build default.project.json -o ww2-test-build.rbxlx
+
+      # Download from the run's Summary page > Artifacts, unzip, open in Studio, press Play
+      # (TESTING.md section 1).
+      - name: Upload test place
+        uses: actions/upload-artifact@v4
+        with:
+          name: ww2-test-build
+          path: ww2-test-build.rbxlx
+          retention-days: 30
 
       - name: Type check (luau-lsp, strict)
         run: |

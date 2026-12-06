@@ -1,13 +1,65 @@
 # Playtesting guide
 
-What needs testing in Roblox Studio right now, how to set it up, and how to report what you see.
-Tick the boxes in the [Playtest issue #32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32) (label `needs-testing`) as you go.
+How to load the game, what to try, and what to report. Detailed checklists for single features are in the appendices at the end.
 
-Everything below runs from the branch of PR #21 (`claude/project-thread-ez4k8t`) until it is merged, then from `main`.
+## 1. Open the test build (no setup needed)
 
-## 1. One-time setup (about 10 minutes)
+The test build is one Roblox place file, `ww2-test-build.rbxlx`. It is a normal match: you pick a nation, you start as your avatar at your capital on the 1939 world map, the AI plays every other nation, and the game runs at the fixed match speed. Nothing scripted runs, and there are no debug buttons.
 
-1. **Get the code.** Clone the repo, or in GitHub Desktop: File > Clone repository > `Roblox-game-colab`. Switch to the branch `claude/project-thread-ez4k8t` (after PR #21 is merged, use `main`).
+1. **Get the file**, any one of these:
+   - From the project files (`builds/ww2-test-build.rbxlx`), or from `Documents\WordBearers\builds\` on the owner's PC.
+   - From GitHub: open the repo's **Actions** tab, click the latest green **CI** run for the branch, scroll to **Artifacts**, download `ww2-test-build` and unzip it.
+   - Build it yourself (needs the setup in Appendix A): `rojo build default.project.json -o ww2-test-build.rbxlx`.
+2. **Open it**: double-click the file, or in Roblox Studio use **File > Open from File** and pick it. It is about 28 MB, so the first open takes a little while.
+3. **Press Play** (F5). Give it up to 20 seconds the first time while the world map loads.
+4. **If the map stays grey, or Output shows `[map] could not create a map tile image` or `CreateMeshPartAsync failed`**: the place needs mesh and image APIs. Publish it once to a private place (**File > Publish to Roblox**, a new private place or your existing test place), then **Home > Game Settings > Security**, turn on **Allow Mesh / Image APIs** (and **Enable Studio Access to API Services**, which saved settings use), save, and press Play again.
+
+The build does not include the AI rifleman model (it was imported by hand into the published test place). Without it, infantry shows as the built-in low-poly soldiers; that is expected.
+
+## 2. What to try (about 20 minutes)
+
+| # | Try this | You should see |
+|---|---|---|
+| 1 | Press Play | A "Choose your nation" panel over the world map: major powers first (Germany, UK, France, Poland, Japan, China, Soviet Union, Italy, USA), every other nation below |
+| 2 | Pick a nation | The panel closes and you stand as your avatar at your capital. The date (top left, from 1 Sep 1939) moves about one day every 3 seconds. The bottom hint says the AI commands your army until your first order |
+| 3 | Walk around with WASD, right-drag to look | Units near you show as small soldiers, trucks and tanks; towns, woods, rails and roads around you |
+| 4 | Scroll out (or press V / **Map view**) | The camera switches to the map view; keep scrolling out for the whole of Europe and the world. Scroll all the way in (or V) to get back to your avatar |
+| 5 | Click a province | An outline and an info panel (name, owner, terrain, victory points) |
+| 6 | Click one of your division counters, then a province next to it | The division moves there. From then on the AI stops commanding your army |
+| 7 | Select several counters (Shift+click), press **Hold front**, click enemy land; then **Attack** and an enemy province a few provinces deep | A red front line along the border and an amber attack arrow; your divisions spread along the line and attack along the arrow |
+| 8 | Press **F** (Focus) | Your nation's focus tree. Start one; the top line counts down |
+| 9 | Watch the **Victory points** list (top left) for a few minutes | Scores change as land changes hands. The match has no fixed length: it ends when a nation reaches the "Win at" score, or when every war is over |
+| 10 | Two players: **Test** tab > **Clients and Servers** > 2 players > **Start** | Each window gets the nation picker; a nation the other window picked shows "Taken" and can't be picked. Both windows show the same date, units and moves |
+| 11 | Look for missing things | There are no Pause or Speed buttons and nothing changes owner by itself: live matches run at one fixed speed |
+
+## 3. What to report
+
+Post one comment on [issue #32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32) (or send it to the owner) with:
+
+- Which number from the table above failed, and what you saw instead.
+- Any **red lines from the Output window** (View > Output), copied as text.
+- Screenshots or a short clip of anything that looks wrong.
+- Roughly how smooth it felt: press **F3** (or **Stats**) and note the FPS when standing still and when panning.
+- Your device (PC specs, or phone model if you tried a phone) and which nation you picked.
+- Anything confusing, boring, or fun. First impressions are useful too.
+
+Copy-paste template:
+
+```
+Build: <file name or commit>   Tester: <name>   Device: <PC/phone>   Nation: <picked>
+Failed: <numbers from section 2, with what you saw>
+FPS: <still> / <panning>
+Output errors: <paste red lines>
+Notes: <anything else>
+```
+
+## Appendix A: developer setup and live sync
+
+Use this to change code while Studio is open. Everything below runs from the branch of the open pull request until it is merged, then from `main`.
+
+### A1. One-time setup (about 10 minutes)
+
+1. **Get the code.** Clone the repo, or in GitHub Desktop: File > Clone repository > `Roblox-game-colab`. Switch to the branch `claude/project-thread-nnz75g` (the playable test build; it contains everything from PR #21). After those PRs are merged, use `main`.
 2. **Install Rokit** (it installs the exact tool versions the project uses). From the [Rokit README](https://github.com/rojo-rbx/rokit#installation):
    - Windows, in PowerShell: `Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression`
    - macOS or Linux, in a terminal: `curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash`
@@ -15,7 +67,7 @@ Everything below runs from the branch of PR #21 (`claude/project-thread-ez4k8t`)
 3. **Install the project tools.** In a terminal inside the repo folder: `rokit install`. If it asks to trust tools, answer yes. If it stops with "has not been marked as trusted", trust every tool once and run `rokit install` again: `rokit trust rojo-rbx/rojo`, `rokit trust UpliftGames/wally`, `rokit trust JohnnyMorganz/StyLua`, `rokit trust Kampfkarren/selene`, `rokit trust lune-org/lune`, `rokit trust JohnnyMorganz/luau-lsp`.
 4. **Install the Rojo plugin for Studio:** run `rojo plugin install` (or get "Rojo" from the Creator Store inside Studio). Restart Studio if it was open.
 
-## 2. Load the game into Studio (every session)
+### A2. Live-sync the code into Studio (every session)
 
 1. In a terminal inside the repo folder run `rojo serve`. Leave it running. It prints that it is listening on port 34872.
 2. Open Roblox Studio and create a new **Baseplate** place. Delete the `Baseplate` part in the Explorer.
@@ -26,18 +78,26 @@ If Connect fails, check that `rojo serve` is still running and that the address 
 
 **Published places** (needed for saved settings, I9): in Game Settings > Security turn on **Allow Mesh / Image APIs** as well as **Enable Studio Access to API Services**. Without the first, the map images can't be written; the game warns `[map] EditableImage not writable` and falls back to the meshes renderer (slow on the world map).
 
-## 3. How to run a test
+### A3. Running tests in Studio
 
-- **Solo:** press **Play** (F5). You get a nation automatically and the clock starts.
+- **Solo:** press **Play** (F5). Pick a nation; the clock is already running.
 - **Two players (needed for the multiplayer checks):** open the **Test** tab, in the **Clients and Servers** section set players to **2**, click **Start**. Studio opens a server window and two client windows. Click **Cleanup** (same section) to stop all of them.
 - **Phone screen:** in the **Test** tab click **Device** and pick a phone. Mouse clicks then act as touches.
 - **Output window:** View > Output. Lines starting `[server]` or `[client]` come from our code. Copy any red error lines into your report.
 
-Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** switches the map renderer. **Pause** and **Speed** (Studio only, for testing) control the game clock. **X**, Backspace or the **Clear** button clears a unit selection (Escape opens the Roblox menu, so it is not used).
+Controls: drag to pan, mouse wheel or pinch to zoom (Q/E also zoom, WASD pans). F3 or **Stats** shows FPS. F2 or **Renderer** (dev tools only) switches the map renderer. **Pause** and **Speed** (only with `Config.Dev.Enabled = true`) control the game clock. **X**, Backspace or the **Clear** button clears a unit selection (Escape opens the Roblox menu, so it is not used).
 
-## 4. Checks
+## Appendix B: detailed regression checks
 
-Each check says what to do, what should happen, and what counts as a fail. Write **pass** or **fail** plus a note.
+For the tester Claude and for digging into one feature. Each check says what to do, what should happen, and what counts as a fail. Write **pass** or **fail** plus a note.
+
+These older checks need extra setup, because a normal build is a plain match:
+- **Sections A to G** use the small fictional test map: set `Config.ScenarioId = "test"` in `src/shared/Config.luau`.
+- **Checks that use Pause, Speed, Renderer (F2) or Dev: next owner (G)** need `Config.Dev.Enabled = true` (Studio only).
+- **Checks that expect "you get a nation automatically"**: either pick one on the nation picker, or set `Config.Match.PickNation = false`.
+- If the avatar start gets in the way, set `Config.Ground.StartWalking = false` to start in the map view.
+
+Put every setting back before committing anything.
 
 ### A. Map (Phase 1)
 | # | Do | Expect | Fail if |
@@ -105,7 +165,7 @@ Start with 2 players (section 3).
 | G8 | Press V a few times quickly | Toggles cleanly; WASD walks in ground view and pans in map view | Camera stuck, or WASD does both at once |
 
 ### H. 1939 world map (renderer C, tiles)
-Switch the scenario first: in `src/shared/Config.luau` set `Config.ScenarioId = "world"` (Rojo syncs it), then press Play. Set it back to `"test"` for sections A to G.
+The world map is the default scenario (`Config.ScenarioId = "world"`).
 | # | Do | Expect | Fail if |
 |---|---|---|---|
 | H1 | Press Play | The world map appears within about 10 seconds. Output shows `[client] map renderer tiles (C)` | Error in Output, or no map after 20 s |
@@ -162,7 +222,7 @@ Press F3 to open Stats. For **each renderer** (F2), note:
 - Memory MB and build ms.
 - Do this on your PC and, if you can, on a phone (publish to a private place and join from the Roblox app).
 
-## 5. Report results
+## Appendix C: report template for issue #32
 
 Comment on [issue #32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32) with this template (copy it):
 
@@ -178,14 +238,16 @@ Screenshots: <drag images here>
 
 A screenshot or short clip of anything odd helps a lot.
 
-## Not testable in Studio yet
+## Not in the game yet
 - **Research tree (PR #19):** data and rules only; nothing in the game shows it yet.
 - **Focus effects:** only free divisions are applied in this build. Factories, modifiers, generals, war goals and diplomacy show in the panel as "not in this build yet". Party switching after the first focus (with its cost) and crisis focuses come later.
-- Diplomacy, navy, air, production: not built yet. Wars are fixed at start (Red vs Blue, Green vs Yellow).
+- Diplomacy, navy, air, production: not built yet. Wars are fixed at the start (world map: the 1939 wars; test map: Red vs Blue, Green vs Yellow).
 
 ## For developers: automated checks
 CI runs these on every push; run them locally after `rokit install`:
 `stylua --check src data tests`, `selene src data`, `lune run tests/run.luau`, `lune run tests/balance.luau`, `rojo build default.project.json -o build.rbxl`.
+Test place file: `rojo build default.project.json -o ww2-test-build.rbxlx` (place files are git-ignored; CI uploads one per run as the `ww2-test-build` artifact).
+Match settings in `src/shared/Config.luau`: `Config.Match.PickNation` (nation picker), `Config.Ground.StartWalking` (start as the avatar), `Config.Dev.Enabled` (Pause/Speed, renderer switch, owner cycling; Studio only, off by default).
 World map: `python tools/mapgen/make_world_map.py --fetch CACHE` downloads Natural Earth, `python tools/mapgen/make_world_map.py CACHE mapsrc/ww2/world` rebuilds the source, `python tools/mapgen/make_world_relief.py CACHE mapsrc/ww2/world` builds the full-res basemap, 3D elevation, and 2-tier 10m rivers, then `python tools/mapgen/mapgen.py mapsrc/ww2/world data/ww2/world`. `lune run tests/worldbench.luau [days]` measures the server cost of the world scenario (on the cloud machine: about 6 ms per game hour plus 45 ms per AI pass, about 10% of one core at normal speed).
 
 HOI4 visual overhaul & Blender WW2 kit (`docs/design/20-hoi4-map-and-models.md`):
