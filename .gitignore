@@ -23,3 +23,5 @@ Packages/
 ServerPackages/
 globalTypes*.d.luau
 __pycache__/
+# The current playable test place, zipped (builds/README.md)
+!builds/ww2-test-build.zip

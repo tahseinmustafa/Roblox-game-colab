@@ -7,8 +7,9 @@ How to load the game, what to try, and what to report. Detailed checklists for s
 The test build is one Roblox place file, `ww2-test-build.rbxlx`. It is a normal match: you pick a nation, you start as your avatar at your capital on the 1939 world map, the AI plays every other nation, and the game runs at the fixed match speed. Nothing scripted runs, and there are no debug buttons.
 
 1. **Get the file**, any one of these:
+   - From GitHub: open [builds/ww2-test-build.zip](builds/ww2-test-build.zip) in the repo, click **Download raw file**, then right-click the zip > **Extract All**. Controls and how to play: [builds/README.md](builds/README.md).
    - From the project files (`builds/ww2-test-build.rbxlx`), or from `Documents\WordBearers\builds\` on the owner's PC.
-   - From GitHub: open the repo's **Actions** tab, click the latest green **CI** run for the branch, scroll to **Artifacts**, download `ww2-test-build` and unzip it.
+   - The newest CI build: open the repo's **Actions** tab, click the latest green **CI** run for the branch, scroll to **Artifacts**, download `ww2-test-build` and unzip it.
    - Build it yourself (needs the setup in Appendix A): `rojo build default.project.json -o ww2-test-build.rbxlx`.
 2. **Open it**: double-click the file, or in Roblox Studio use **File > Open from File** and pick it. It is about 28 MB, so the first open takes a little while.
 3. **Press Play** (F5). Give it up to 20 seconds the first time while the world map loads.
@@ -246,7 +247,7 @@ A screenshot or short clip of anything odd helps a lot.
 ## For developers: automated checks
 CI runs these on every push; run them locally after `rokit install`:
 `stylua --check src data tests`, `selene src data`, `lune run tests/run.luau`, `lune run tests/balance.luau`, `rojo build default.project.json -o build.rbxl`.
-Test place file: `rojo build default.project.json -o ww2-test-build.rbxlx` (place files are git-ignored; CI uploads one per run as the `ww2-test-build` artifact).
+Test place file: `rojo build default.project.json -o ww2-test-build.rbxlx` (place files are git-ignored except `builds/ww2-test-build.zip`, the current zipped build; CI uploads one per run as the `ww2-test-build` artifact).
 Match settings in `src/shared/Config.luau`: `Config.Match.PickNation` (nation picker), `Config.Ground.StartWalking` (start as the avatar), `Config.Dev.Enabled` (Pause/Speed, renderer switch, owner cycling; Studio only, off by default).
 World map: `python tools/mapgen/make_world_map.py --fetch CACHE` downloads Natural Earth, `python tools/mapgen/make_world_map.py CACHE mapsrc/ww2/world` rebuilds the source, `python tools/mapgen/make_world_relief.py CACHE mapsrc/ww2/world` builds the full-res basemap, 3D elevation, and 2-tier 10m rivers, then `python tools/mapgen/mapgen.py mapsrc/ww2/world data/ww2/world`. `lune run tests/worldbench.luau [days]` measures the server cost of the world scenario (on the cloud machine: about 6 ms per game hour plus 45 ms per AI pass, about 10% of one core at normal speed).
 
