@@ -36,6 +36,7 @@ local UnitClient = require(script.UnitClient)
 local UnitCounters = require(script.MapView.UnitCounters)
 local UnitModels = require(script.MapView.UnitModels)
 local MapProps = require(script.MapView.MapProps)
+local NationPicker = require(script.NationPicker)
 
 local eraFolder = ReplicatedStorage:WaitForChild("Data"):WaitForChild(Config.EraId)
 local eraPack = require(eraFolder) :: any
@@ -45,6 +46,8 @@ local units = UnitClient.start() -- before ProvinceClient, which asks the server
 local plans = PlanClient.start()
 local state = ProvinceClient.start(index.startOwners)
 local remotes = Remotes.get()
+-- Developer tools (Config.Dev): Studio only, and off unless switched on.
+local devTools = RunService:IsStudio() and Config.Dev.Enabled
 
 -- Matte war-room lighting (Config.Map.Lighting): low ambient so the 3D map keeps its colours, sun
 -- from the north-west like the baked hillshade, soft shadows, haze and a light colour grade.
@@ -365,10 +368,12 @@ end
 button("Stats", function()
 	overlay:toggle()
 end)
-button("Renderer", switchRenderer)
+if devTools and Config.Dev.DebugButtons then
+	button("Renderer", switchRenderer)
+end
 
--- Studio only: Pause and Speed for testing. Live PvP matches run at a fixed speed.
-if RunService:IsStudio() and Config.Dev.ClockControls then
+-- Dev tools only: Pause and Speed for testing. Live PvP matches run at a fixed speed.
+if devTools and Config.Dev.ClockControls then
 	local pauseButton = button("Pause", function()
 		remotes.SetSpeed:FireServer(0)
 	end)
@@ -484,7 +489,7 @@ local function devCycleOwner()
 	local nextOwner = state.owners[selected] % #index.nations + 1
 	remotes.DevSetOwner:FireServer(selected, nextOwner)
 end
-if RunService:IsStudio() then
+if devTools and Config.Dev.DebugButtons then
 	button("Dev: next owner", devCycleOwner)
 end
 
@@ -496,9 +501,83 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		overlay:toggle()
 	elseif input.KeyCode == Enum.KeyCode.F and focusPanel then
 		focusPanel:toggle()
-	elseif input.KeyCode == Enum.KeyCode.F2 then
+	elseif input.KeyCode == Enum.KeyCode.F2 and devTools and Config.Dev.DebugButtons then
 		switchRenderer()
-	elseif input.KeyCode == Enum.KeyCode.G and RunService:IsStudio() then
+	elseif input.KeyCode == Enum.KeyCode.G and devTools and Config.Dev.DebugButtons then
 		devCycleOwner()
 	end
 end)
+
+-- Nation picker (Config.Match.PickNation): every joining player picks a free nation; the AI plays
+-- the rest. The server sets "PickingNation" while the picker should show.
+local localPlayer = Players.LocalPlayer
+local picker: NationPicker.NationPicker
+picker = NationPicker.new(gui.Parent :: Instance, index, scenario.seatOrder, function(nation: number)
+	picker:setMessage("")
+	remotes.PickNation:FireServer(nation)
+end)
+local function refreshPicker()
+	local unavailable: { [number]: string } = {}
+	local info = scoreboard.info
+	if info then
+		for nation, gone in info.capitulated do
+			if gone then
+				unavailable[nation] = "Surrendered"
+			end
+		end
+	end
+	for _, other in Players:GetPlayers() do
+		local nation = other:GetAttribute("Nation")
+		if other ~= localPlayer and typeof(nation) == "number" and nation > 0 then
+			unavailable[nation] = `Taken by {other.DisplayName}`
+		end
+	end
+	picker:setUnavailable(unavailable)
+	picker:setVisible(localPlayer:GetAttribute("PickingNation") == true)
+end
+local function watchPlayer(other: Player)
+	other:GetAttributeChangedSignal("Nation"):Connect(refreshPicker)
+end
+for _, other in Players:GetPlayers() do
+	watchPlayer(other)
+end
+Players.PlayerAdded:Connect(function(other)
+	watchPlayer(other)
+	refreshPicker()
+end)
+Players.PlayerRemoving:Connect(function()
+	task.defer(refreshPicker)
+end)
+localPlayer:GetAttributeChangedSignal("PickingNation"):Connect(refreshPicker)
+scoreboard.changed:connect(function()
+	if localPlayer:GetAttribute("PickingNation") == true then
+		refreshPicker()
+	end
+end)
+remotes.Notice.OnClientEvent:Connect(function(message: unknown)
+	if typeof(message) == "string" and localPlayer:GetAttribute("PickingNation") == true then
+		picker:setMessage(message) -- e.g. "already taken": the hint is hidden behind the picker
+	end
+end)
+refreshPicker()
+
+-- Start as an avatar standing at your capital once you have a nation (Config.Ground.StartWalking).
+-- Scrolling out, or V, switches to the map view.
+local startedWalking = false
+local function startAtCapital()
+	local nation = localPlayer:GetAttribute("Nation")
+	if startedWalking or typeof(nation) ~= "number" or nation <= 0 then
+		return
+	end
+	startedWalking = true
+	local def = index.nations[nation]
+	local capital = if def then index.map.provinces[def.capital] else nil
+	if capital then
+		camera:lookAt(capital.center[1] * ctx.studsPerPixel, capital.center[2] * ctx.studsPerPixel, 220)
+	end
+	if Config.Ground.Enabled and Config.Ground.StartWalking and ground.mode == "map" then
+		ground:setMode("ground")
+	end
+end
+localPlayer:GetAttributeChangedSignal("Nation"):Connect(startAtCapital)
+startAtCapital()

@@ -206,6 +206,31 @@ return function(t, loader)
 		t.eq(Setup.seat(world, seats, "late"), nil, "spectator when every nation is taken")
 	end)
 
+	t.test(
+		"nation picker: a player picks a free nation; taken, surrendered and bad picks are refused",
+		function()
+			local world, index = newWorld("test")
+			local seats = Setup.newSeats()
+			local red, blu = index.nationIndexByTag.RED, index.nationIndexByTag.BLU
+			t.eq(Setup.pick(world, seats, "alice", red), red, "alice picks Red")
+			t.eq(seats.byPlayer.alice, red, "seated")
+			local none, why = Setup.pick(world, seats, "bob", red)
+			t.eq(none, nil, "Red is taken")
+			t.ok(type(why) == "string", "with a reason")
+			t.eq(Setup.pick(world, seats, "alice", blu), nil, "one pick per match")
+			t.eq(Setup.pick(world, seats, "bob", 0), nil, "index 0 is not a nation")
+			t.eq(Setup.pick(world, seats, "bob", 1.5), nil, "fractions are not nations")
+			t.eq(Setup.pick(world, seats, "bob", "RED"), nil, "tags are not indexes")
+			t.eq(Setup.pick(world, seats, "bob", #index.nations + 1), nil, "out of range")
+			world.capitulated[blu] = true
+			t.eq(Setup.pick(world, seats, "bob", blu), nil, "surrendered nations can't be picked")
+			local grn = index.nationIndexByTag.GRN
+			t.eq(Setup.pick(world, seats, "bob", grn), grn, "bob picks Green")
+			Setup.unseat(seats, "alice")
+			t.eq(Setup.pick(world, seats, "carol", red), red, "a freed nation can be picked again")
+		end
+	)
+
 	t.test("a seated player starts on a hold-front plan and still defends when idle", function()
 		local world, index = newWorld("test")
 		local Armies = loader.get("ServerScriptService.Server.Sim.Armies")

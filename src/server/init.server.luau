@@ -139,8 +139,10 @@ local lastInfoHour = -1
 
 -- PvP with many players per server: no pausing or speed changes in live matches, ever
 -- (docs/design/09). Pause and speed exist only in Studio, as test tools.
+-- Developer tools (Config.Dev) work only in Studio and only when switched on.
+local devTools = RunService:IsStudio() and Config.Dev.Enabled
 local function canControlClock(_player: Player): boolean
-	return RunService:IsStudio() and Config.Dev.ClockControls
+	return devTools and Config.Dev.ClockControls
 end
 
 remotes.SetSpeed.OnServerEvent:Connect(function(player: Player, value: unknown)
@@ -186,26 +188,57 @@ local function endAssist(player: Player, nation: number)
 	end
 end
 
--- Each player takes a free nation; the AI runs the rest. Clients read the "Nation" attribute.
+-- Each player picks a free nation (Config.Match.PickNation) or is given one; the AI runs every
+-- nation nobody plays (issue #22). Clients read the "Nation" attribute (0 = none yet) and
+-- "PickingNation" (true while the nation picker should show).
+local function seated(player: Player, nation: number)
+	player:SetAttribute("PickingNation", false)
+	player:SetAttribute("Nation", nation)
+	print(`[server] {player.Name} plays {index.nations[nation].name}`)
+	if #Armies.ofNation(armies, nation) == 0 then
+		aiAssist[nation] = true
+		player:SetAttribute("AIAssist", true)
+	end
+	if focuses then
+		Focus.handOver(focuses, nation)
+	end
+	sendFocus(player)
+end
+
 local function seat(player: Player)
+	if Config.Match.PickNation then
+		player:SetAttribute("Nation", 0)
+		player:SetAttribute("PickingNation", true)
+		return
+	end
 	local nation = Setup.seat(world, seats, player)
 	player:SetAttribute("Nation", nation or 0)
 	if nation then
-		print(`[server] {player.Name} plays {index.nations[nation].name}`)
-		if #Armies.ofNation(armies, nation) == 0 then
-			aiAssist[nation] = true
-			player:SetAttribute("AIAssist", true)
-		end
-		if focuses then
-			Focus.handOver(focuses, nation)
-		end
-		sendFocus(player)
+		seated(player, nation)
 	end
 end
 Players.PlayerAdded:Connect(seat)
 for _, player in Players:GetPlayers() do
 	seat(player)
 end
+
+local lastPick: { [Player]: number } = {}
+remotes.PickNation.OnServerEvent:Connect(function(player: Player, nation: unknown)
+	if not Config.Match.PickNation or matchOver then
+		return
+	end
+	local now = os.clock()
+	if now - (lastPick[player] or 0) < 0.5 then
+		return
+	end
+	lastPick[player] = now
+	local picked, why = Setup.pick(world, seats, player, nation)
+	if picked then
+		seated(player, picked)
+	elseif why then
+		remotes.Notice:FireClient(player, why)
+	end
+end)
 
 remotes.ClientReady.OnServerEvent:Connect(function(player: Player)
 	remotes.Snapshot:FireClient(
@@ -292,7 +325,7 @@ remotes.OrderArmy.OnServerEvent:Connect(
 -- Studio-only debug intent: change a province's owner. Validated like any other intent.
 local lastDevRequest: { [Player]: number } = {}
 remotes.DevSetOwner.OnServerEvent:Connect(function(player: Player, id: unknown, nation: unknown)
-	if not RunService:IsStudio() then
+	if not (devTools and Config.Dev.DebugButtons) then
 		return
 	end
 	if typeof(id) ~= "number" or typeof(nation) ~= "number" then
@@ -316,6 +349,7 @@ Players.PlayerRemoving:Connect(function(player)
 	plansSent[player] = nil
 	focusSent[player] = nil
 	lastFocusOrder[player] = nil
+	lastPick[player] = nil
 	local nation = seats.byPlayer[player]
 	if nation then
 		aiAssist[nation] = nil
@@ -411,7 +445,7 @@ local rng = Random.new()
 local nextRandomChange = os.clock() + Config.Dev.RandomOwnerInterval
 
 local function devRandomChange()
-	if not (Config.Dev.RandomOwnerChanges and RunService:IsStudio()) or os.clock() < nextRandomChange then
+	if not (devTools and Config.Dev.RandomOwnerChanges) or os.clock() < nextRandomChange then
 		return
 	end
 	nextRandomChange = os.clock() + Config.Dev.RandomOwnerInterval

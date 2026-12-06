@@ -103,6 +103,8 @@ function ArmyControl.new(
 		local divisions = `{n} division{if n == 1 then "" else "s"}`
 		if notice then
 			hint.Text = notice
+		elseif self.nation == 0 and player:GetAttribute("PickingNation") == true then
+			hint.Text = "Pick a nation to play"
 		elseif self.nation == 0 then
 			hint.Text = "Spectating: every nation is taken"
 		elseif player:GetAttribute("Surrendered") == true then
@@ -318,6 +320,7 @@ function ArmyControl.new(
 	end
 	player:GetAttributeChangedSignal("Nation"):Connect(readNation)
 	player:GetAttributeChangedSignal("AIAssist"):Connect(refreshHint)
+	player:GetAttributeChangedSignal("PickingNation"):Connect(refreshHint)
 	player:GetAttributeChangedSignal("Surrendered"):Connect(refreshHint)
 	readNation()
 
