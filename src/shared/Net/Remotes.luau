@@ -23,6 +23,7 @@ local NAMES = {
 	"FocusOrder", -- client -> server: ("start", focusId) | ("cancel") | ("party", partyId)
 	"Settings", -- server -> one player: saved settings table; client -> server: (key, value)
 	"Notice", -- server -> one player: a short message for the order hint (why an order failed)
+	"PickNation", -- client -> server: (nationIndex) the nation this player wants to play
 }
 
 export type Remotes = {
@@ -41,6 +42,7 @@ export type Remotes = {
 	FocusOrder: RemoteEvent,
 	Settings: RemoteEvent,
 	Notice: RemoteEvent,
+	PickNation: RemoteEvent,
 }
 
 local Remotes = {}

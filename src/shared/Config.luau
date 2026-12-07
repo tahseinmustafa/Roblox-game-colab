@@ -102,6 +102,10 @@ Config.Match = {
 	-- Wars declared at match start, by nation tag, until diplomacy exists (test map tags).
 	StartWars = { { "RED", "BLU" }, { "GRN", "YEL" } },
 	Speed = 1, -- game speed multiplier, one of Config.Clock.SpeedOptions; fixed for the whole match
+	-- Each player picks their nation on a picker when they join; the AI plays every nation nobody
+	-- picked (issue #22). false = players are seated automatically by the scenario's seatOrder
+	-- (handy for quick dev tests).
+	PickNation = true,
 }
 
 -- Ground view (docs/design/19-ground-view.md): players walk on the map as avatars, see units as
@@ -129,7 +133,10 @@ Config.Props = {
 }
 
 Config.Ground = {
-	Enabled = true, -- show the Walk button; the match still starts in the map view
+	Enabled = true, -- show the Walk button
+	-- After picking a nation the player starts as an avatar standing at its capital; scrolling out
+	-- (or V) switches to the map view. false = the match starts in the map view.
+	StartWalking = true,
 	MaxZoom = 90, -- studs; scrolling out past this switches to the map camera
 	MinZoom = 6,
 	WalkSpeed = 24, -- studs per second (Roblox default is 16); about 5 s across a test-map province
@@ -143,9 +150,15 @@ Config.Counters = {
 	DefaultStyle = "nato",
 }
 
+-- Developer test tools. All OFF by default so a normal playtest is a normal match: fixed game
+-- speed, no debug buttons, nothing scripted. Set Enabled = true (Studio only; live servers never
+-- honour any of these) to get the tools below.
 Config.Dev = {
-	-- Studio only: Pause and Speed buttons for testing. Live PvP servers never allow them.
+	Enabled = false,
+	-- Pause and Speed buttons. Live PvP matches never allow them.
 	ClockControls = true,
+	-- "Renderer" button and F2 (switch map renderer), "Dev: next owner" button and G.
+	DebugButtons = true,
 	-- Studio only: the server flips a random border province every few seconds, to test replication.
 	RandomOwnerChanges = false,
 	RandomOwnerInterval = 2,

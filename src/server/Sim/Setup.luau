@@ -155,6 +155,28 @@ function Setup.seat(world: World.World, seats: Seats, player: any): number?
 	return nil -- every nation is taken: spectator
 end
 
+-- A player picks a nation themselves (nation picker, Config.Match.PickNation). Returns the
+-- nation, or nil with a reason when the pick is refused: not a nation, taken, surrendered, or the
+-- player already plays one (one pick per match). `nation` comes from a client, so it is checked.
+function Setup.pick(world: World.World, seats: Seats, player: any, nation: unknown): (number?, string?)
+	if seats.byPlayer[player] then
+		return nil, "You already play a nation in this match."
+	end
+	if typeof(nation) ~= "number" or nation ~= math.floor(nation) or world.index.nations[nation] == nil then
+		return nil, "That is not a nation."
+	end
+	local n = nation :: number
+	if world.capitulated[n] then
+		return nil, `{world.index.nations[n].name} has already surrendered.`
+	end
+	if seats.byNation[n] ~= nil then
+		return nil, `{world.index.nations[n].name} is already taken by another player.`
+	end
+	seats.byNation[n] = player
+	seats.byPlayer[player] = n
+	return n, nil
+end
+
 function Setup.unseat(seats: Seats, player: any)
 	local nation = seats.byPlayer[player]
 	if nation then
