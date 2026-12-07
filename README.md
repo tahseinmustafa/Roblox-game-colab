@@ -10,15 +10,23 @@ A grand strategy game for Roblox inspired by Hearts of Iron IV: a gritty map wit
 | Path | Purpose |
 |---|---|
 | `docs/design/` | Game design doc: the agreed plan |
+| `docs/tech/` | How the code works ([map prototype](docs/tech/map-prototype.md), [land sim](docs/tech/land-sim.md)) |
 | `docs/ideas/` | One file per idea; copy `_template.md` |
 | `src/server`, `src/client`, `src/shared` | Luau code, synced into Roblox Studio with Rojo |
+| `data/<era>/` | Era packs (scenarios, nations, generated map data) |
+| `mapsrc/<era>/<map>/` | Map sources (province PNG and CSV) for `tools/mapgen` |
+| `tests/` | Luau unit tests, run with Lune |
 | `assets/` | Models, audio. Large binaries are git-ignored; see `assets/README.md` |
 | Issues | Ideas, bugs, tasks (templates provided) |
 
+## Testing
+**Playtesting in Studio:** follow [TESTING.md](TESTING.md) and tick the boxes in the open `needs-testing` issue ([#32](https://github.com/tahseinmustafa/Roblox-game-colab/issues/32)).
+
 ## Setup (code)
-1. Install [Rojo](https://rojo.space) (VS Code extension + Studio plugin).
-2. `rojo serve` in the repo root, then connect from the Studio plugin.
-3. Code in `src/server` goes to `ServerScriptService`, `src/client` to `StarterPlayerScripts`, `src/shared` to `ReplicatedStorage.Shared`.
+1. Install [Rokit](https://github.com/rojo-rbx/rokit), then run `rokit install` in the repo root. This installs the pinned Rojo, Wally, StyLua, Selene, Lune and luau-lsp.
+2. Install the Rojo Studio plugin (`rojo plugin install`), run `rojo serve`, and connect from Studio.
+3. Code in `src/server` goes to `ServerScriptService.Server`, `src/client` to `StarterPlayerScripts.Client`, `src/shared` to `ReplicatedStorage.Shared`, `data` to `ReplicatedStorage.Data`.
+4. Checks: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Workflow
 - Open an issue for an idea or task before starting larger work.

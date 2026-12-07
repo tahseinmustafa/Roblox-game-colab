@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  luau:
+    name: Luau (format, lint, types, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rokit
+        run: |
+          curl -sSfL --retry 5 --retry-all-errors https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+        env:
+          # The install script calls the GitHub API; authenticated calls avoid the shared
+          # runner rate limit, the likely cause of "Failed to find asset" failures.
+          GITHUB_PAT: ${{ github.token }}
+
+      - name: Install tools from rokit.toml
+        run: rokit install --no-trust-check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Format (StyLua)
+        run: stylua --check src data tests
+
+      - name: Lint (Selene)
+        run: selene src data
+
+      - name: Unit tests (Lune)
+        run: lune run tests/run.luau
+
+      - name: Balance report (Lune, headless simulation)
+        run: lune run tests/balance.luau
+
+      - name: Build place (Rojo)
+        run: rojo build default.project.json -o build.rbxl
+
+      - name: Type check (luau-lsp, strict)
+        run: |
+          rojo sourcemap default.project.json -o sourcemap.json
+          curl -sSfL --retry 5 --retry-all-errors -o globalTypes.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
+          luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src data
+
+  mapdata:
+    name: Map data pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/mapgen/requirements.txt
+      - name: Pipeline tests
+        run: python -m unittest discover -s tools/mapgen
+      - name: Generated map data is up to date
+        run: |
+          python tools/mapgen/mapgen.py mapsrc/ww2/test data/ww2/test --check
+          python tools/mapgen/mapgen.py mapsrc/ww2/sample data/ww2/sample --check
+          python tools/mapgen/mapgen.py mapsrc/ww2/world data/ww2/world --check

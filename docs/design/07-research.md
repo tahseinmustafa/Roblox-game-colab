@@ -25,4 +25,4 @@ One land doctrine per player, chosen once, with 3 paths:
 Naval doctrine (Fleet in Being, Carrier, Submarine) and air doctrine (Strategic, Battlefield Support) follow the same one-choice pattern.
 
 ## National focus
-A short tree per nation (15 to 25 nodes) with flavor and modest bonuses, never mandatory to be competitive. Players pick one of three paths during match setup ([01](01-overview-and-eras.md#match-phases)).
+Proposed design in [15](15-national-focus.md) (rules, parties, shared tree) and [16](16-focus-trees-majors.md) (flavor trees for the majors). The full research tree is in [17](17-research-tree.md).
