@@ -56,11 +56,11 @@ Notes: <anything else>
 
 ## Appendix A: developer setup and live sync
 
-Use this to change code while Studio is open. Everything below runs from the branch of the open pull request until it is merged, then from `main`.
+Use this to change code while Studio is open. Everything below runs from `main`.
 
 ### A1. One-time setup (about 10 minutes)
 
-1. **Get the code.** Clone the repo, or in GitHub Desktop: File > Clone repository > `Roblox-game-colab`. Switch to the branch `claude/project-thread-nnz75g` (the playable test build; it contains everything from PR #21). After those PRs are merged, use `main`.
+1. **Get the code.** Clone the repo, or in GitHub Desktop: File > Clone repository > `Roblox-game-colab`. Stay on the `main` branch.
 2. **Install Rokit** (it installs the exact tool versions the project uses). From the [Rokit README](https://github.com/rojo-rbx/rokit#installation):
    - Windows, in PowerShell: `Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression`
    - macOS or Linux, in a terminal: `curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash`

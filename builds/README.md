@@ -17,7 +17,7 @@
 
 **If the map stays grey:** publish the place once to a private place (**File > Publish to Roblox**). Then go to **Home > Game Settings > Security**, turn on **Allow Mesh / Image APIs**, save, and press Play again.
 
-Full playtest steps and what to report: [TESTING.md](https://github.com/tahseinmustafa/Roblox-game-colab/blob/claude/project-thread-nnz75g/TESTING.md). Post results on issue #32.
+Full playtest steps and what to report: [TESTING.md](https://github.com/tahseinmustafa/Roblox-game-colab/blob/main/TESTING.md). Post results on issue #32.
 
 ## Rebuilding (developers)
 `rojo build default.project.json -o ww2-test-build.rbxlx`, zip it as `builds/ww2-test-build.zip`, and update the commit above. CI also uploads a fresh build on every run (Actions > the run > Artifacts > `ww2-test-build`).
